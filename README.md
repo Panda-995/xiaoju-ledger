@@ -6,7 +6,7 @@
 
 个人与家庭共用的记账工具，支持网页自部署和 Android 本机记账。
 
-[快速部署](#快速部署) · [手机端](#手机端) · [升级与备份](#升级与备份) · [更新记录](#更新记录) · [反馈问题](https://github.com/Panda-995/homeledger/issues)
+[快速部署](#快速部署) · [手机端](#手机端) · [升级与备份](#升级与备份) · [更新记录](#更新记录) · [反馈问题](https://github.com/Panda-995/xiaoju-ledger/issues)
 
 </div>
 
@@ -73,7 +73,7 @@ docker compose ps
 
 ## 手机端
 
-安卓端使用原生界面，支持 Android 9 及以上。目前提供测试版源码，构建方式见 [Android 工程说明](android/README.md)，完整操作见 [手机使用指南](android/测试说明.md)。
+安卓端使用原生界面，支持 Android 9 及以上。[下载已签名 APK](https://github.com/Panda-995/xiaoju-ledger/releases/download/android-v0.2.2-test/HomeLedger-0.2.2-test.apk) · [版本说明与 SHA-256 校验](https://github.com/Panda-995/xiaoju-ledger/releases/tag/android-v0.2.2-test)。构建方式见 [Android 工程说明](android/README.md)，完整操作见 [手机使用指南](android/测试说明.md)。
 
 <p align="center">
   <img src="docs/screens/android.png" width="30%" alt="手机端流水与周历">
@@ -89,7 +89,11 @@ docker compose ps
 
 ## 升级与备份
 
-仓库名、镜像路径、数据目录、数据库文件名和安卓包名沿用 `homeledger` 标识。升级时，旧默认站点名会变成「小橘记账」，自定义站点名会保留。
+代码仓库已迁至 [Panda-995/xiaoju-ledger](https://github.com/Panda-995/xiaoju-ledger)。**现有部署继续使用 `ghcr.io/panda-995/homeledger:latest`**，镜像地址、数据挂载、数据库文件名和安卓包名保持不变。升级时，旧默认站点名会变成「小橘记账」，自定义站点名会保留。
+
+若已使用上面的镜像地址，日常更新时在原 Compose 目录执行 `docker compose pull && docker compose up -d` 即可。使用镜像代理时，更新速度取决于代理缓存。只重启旧容器不会切换到新镜像。
+
+首次跨版本升级建议先做一次完整备份。
 
 1. 在现有部署目录运行 `docker compose stop`，备份整个数据卷或挂载目录，包括 `homeledger.db` 和 `uploads/`。
 2. 保留原有的卷映射、会话密钥和端口。若采用新仓库的 Compose 文件，请补齐 `.env` 中的必填项。原部署使用 `./data` 时，不要改成空的命名卷。
@@ -117,6 +121,7 @@ docker compose ps
 - 设置页新增「关于与更新」入口，可按版本号或关键词查找记录。升级时保留自定义站点名和现有账本。
 - 安卓原生客户端加入项目，支持本机记账、WebDAV 同步和直连服务器。README 与两端应用内的更新记录同步维护。
 - 首次启动时不再把管理员密码写入服务日志。
+- 项目独立维护，反馈入口迁至 Panda-995/xiaoju-ledger。原 Docker 镜像地址和数据目录保持不变，安卓安装包可在新版仓库下载。
 
 <details>
 <summary>展开网页端历史更新（32 条）</summary>
@@ -378,7 +383,7 @@ npm start
 
 - **提交更新**　维护[网页日志](src/lib/web-releases.json)或[安卓日志](android/app/src/main/assets/releases.json)后，执行 `node scripts/update-readme.js` 刷新本页记录。网页版本号与 `package.json`、`package-lock.json` 保持一致，安卓版本号与 Manifest 保持一致。
 - **验证**　运行 `node test/run-all.js` 和 `node test/selfcheck-static.js`。浏览器回归另见 [verify-web-ui.js](test/verify-web-ui.js)，安卓测试见 [Android 工程说明](android/README.md)。
-- **镜像发布**　[GitHub Actions](https://github.com/Panda-995/homeledger/actions/workflows/docker-publish.yml) 在 `main` 更新后检查版本记录、运行测试并发布 `latest` 和提交哈希标签。推送形如 `v2.0.0` 的版本标签会发布相应版本镜像，保留 `main` 的 `latest`。
+- **镜像发布**　[GitHub Actions](https://github.com/Panda-995/xiaoju-ledger/actions/workflows/docker-publish.yml) 在 `main` 更新后检查版本记录、运行测试并发布 `latest` 和提交哈希标签。推送形如 `v2.0.0` 的版本标签会发布相应版本镜像，保留 `main` 的 `latest`。
 - **自动记账**　可接入 [Hermes](skills/homeledger-bookkeeping) 或 [OpenClaw](openclaw-skill/homeledger-bookkeeping)。在开放 API 中生成账本令牌，用 `HOMELEDGER_URL` 和 `HOMELEDGER_TOKEN` 配置客户端。
 
 ## 致谢

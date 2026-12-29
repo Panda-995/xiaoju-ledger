@@ -42,7 +42,7 @@ const csrfOf = (html) => (html.match(/name="_csrf"\s+value="([^"]+)"/) || [])[1]
   /* --- issuesUrl 单元（两种状态）--- */
   const saved = process.env.HOMELEDGER_GITHUB_REPO;
   delete process.env.HOMELEDGER_GITHUB_REPO;
-  check('未设环境变量时回退到内置 GITHUB_REPO', issuesUrl() === 'https://github.com/Panda-995/homeledger/issues', String(issuesUrl()));
+  check('未设环境变量时回退到内置 GITHUB_REPO', issuesUrl() === 'https://github.com/Panda-995/xiaoju-ledger/issues', String(issuesUrl()));
   process.env.HOMELEDGER_GITHUB_REPO = 'https://github.com/su-xiansheng/homeledger/';
   check('配置仓库后返回规范 Issues 地址', issuesUrl() === 'https://github.com/su-xiansheng/homeledger/issues', String(issuesUrl()));
   process.env.HOMELEDGER_GITHUB_REPO = 'javascript:alert(1)';
@@ -90,7 +90,7 @@ const csrfOf = (html) => (html.match(/name="_csrf"\s+value="([^"]+)"/) || [])[1]
   check('保留项目来源和重构声明', r.text.includes('由 Panda-995 重构与维护') && r.text.includes('项目源自'));
 
   /* --- 反馈区：仓库已配置 → 渲染 GitHub Issues 外链 --- */
-  check('已配置仓库时渲染 GitHub Issues 外链', r.text.includes('href="https://github.com/Panda-995/homeledger/issues"'));
+  check('已配置仓库时渲染 GitHub Issues 外链', r.text.includes('href="https://github.com/Panda-995/xiaoju-ledger/issues"'));
   check('外链新窗口打开且安全属性', /target="_blank"[^>]*rel="noopener"/.test(r.text));
   check('未配置降级提示不再出现', !r.text.includes('仓库地址暂未配置'));
 

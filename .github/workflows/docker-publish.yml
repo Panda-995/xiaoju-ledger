@@ -80,10 +80,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # GHCR 镜像名必须全小写；fork 后仓库属主（如 Panda-995）含大写会直接推送失败
-      - name: Compute lowercase image name
+      # 仓库独立后保留已部署用户的镜像名，其他仓库发布到各自的命名空间。
+      - name: Choose image path
         id: image
-        run: echo "name=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          path="${GITHUB_REPOSITORY,,}"
+          if [[ "$path" == "panda-995/xiaoju-ledger" ]]; then
+            path=panda-995/homeledger
+          fi
+          echo "name=${REGISTRY}/$path" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -130,3 +135,15 @@ jobs:
         run: |
           docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64", "arm64"])'
+
+      - name: Verify existing users can pull latest
+        if: github.ref == 'refs/heads/main' && github.repository == 'Panda-995/xiaoju-ledger'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          test "$IMAGE" = ghcr.io/panda-995/homeledger
+          docker pull "$IMAGE:latest"
+          docker image inspect "$IMAGE:latest" | jq -e --arg ref "$IMAGE@$DIGEST" --arg sha "$GITHUB_SHA" '
+            .[0] | (.RepoDigests | index($ref) != null) and (.Config.Labels["org.opencontainers.image.revision"] == $sha)'

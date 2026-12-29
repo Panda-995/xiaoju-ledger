@@ -1,6 +1,6 @@
 'use strict';
 /** 反馈地址可以通过 HOMELEDGER_GITHUB_REPO 覆盖。 */
-const GITHUB_REPO = 'https://github.com/Panda-995/homeledger';
+const GITHUB_REPO = 'https://github.com/Panda-995/xiaoju-ledger';
 const UPSTREAM = {
   name: '家账簿 HomeLedger（原版）',
   url: 'https://github.com/sucraft-hub/homeledger',
