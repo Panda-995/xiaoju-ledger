@@ -1,4 +1,4 @@
-<div class="summary summary-three account-summary mb16">
+<div class="summary summary-three account-summary mb16<%= Math.max(overview.assets, Math.abs(overview.liabilities)) >= 100000000 ? ' wide-amounts' : '' %>">
   <div class="stat">
     <div class="label">净资产</div>
     <div class="value amount <%= overview.net >= 0 ? '' : 'expense' %>"><%= helpers.money(overview.net) %></div>
@@ -35,7 +35,7 @@
       <% group.forEach(function(a){ %>
         <div class="account-record">
           <div class="account-row">
-            <a class="account-info" href="/accounts/<%= a.id %>">
+            <a class="account-info" title="<%= a.name %>" href="/accounts/<%= a.id %>">
               <span class="account-icon"><%= a.icon || tp.icon %></span>
               <span><b><%= a.name %></b>
                 <span class="small muted">

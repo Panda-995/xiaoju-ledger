@@ -4,6 +4,7 @@
   <a href="#api">开放 API</a>
   <% if (isAdmin) { %><a href="#site">站点设置</a><a href="#admin">系统管理</a><% } %>
   <a href="#env">运行信息</a>
+  <a href="/about#updates">关于与更新</a>
 </div>
 
 <div data-tab="account">
@@ -384,7 +385,7 @@
 <% } %>
 
 <div class="card" id="env" data-tab="env">
-  <div class="card-head"><h2>运行信息</h2></div>
+  <div class="card-head"><h2>运行信息</h2><a href="/about#updates">v<%= appVersion %> · 查看更新</a></div>
   <div class="grid grid-2">
     <div>
       <div class="kv"><span class="k">Node 版本</span><span class="v mono"><%= envInfo.node %></span></div>
@@ -404,7 +405,7 @@
 
 <script>
 (function(){
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs a'));
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs a[href^="#"]'));
   var panels = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
 
   function showTab(name, updateHash) {

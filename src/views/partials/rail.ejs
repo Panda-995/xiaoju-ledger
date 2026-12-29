@@ -1,0 +1,25 @@
+<aside class="rail" id="primaryRail">
+  <a href="/" class="brand" title="<%= siteName %>"><img src="/static/kitty-mark.png" width="38" height="38" alt=""><span><%= siteName %></span></a>
+  <% if (writable && activeNav !== 'new' && typeof mode === 'undefined') { %>
+    <a class="btn btn-primary entry-action" href="/transactions/new" aria-label="记一笔" title="记一笔"><svg class="icon"><use href="#i-plus"></use></svg><span>记一笔</span></a>
+  <% } %>
+  <nav aria-label="常用功能">
+    <% [['日常', ['home','transactions','calendar','reports','accounts']], ['计划', ['budgets','subscriptions','recurring','goals','debts']]].forEach(function(group){ %>
+      <div class="rail-group">
+        <div class="rail-label"><%= group[0] %></div>
+        <% group[1].forEach(function(key){ const item = pages.find(link => link[0] === key); %>
+          <a href="<%= item[1] %>" class="rail-link" title="<%= item[3] %>" aria-label="<%= item[3] %>" <%- activeNav === key ? 'aria-current="page"' : '' %>>
+            <svg class="icon"><use href="#i-<%= item[2] %>"></use></svg><span><%= item[3] %></span>
+          </a>
+        <% }); %>
+      </div>
+    <% }); %>
+    <button class="rail-link rail-all" data-jump type="button" aria-haspopup="dialog" title="全部功能" aria-label="全部功能">
+      <svg class="icon"><use href="#i-library"></use></svg><span>全部功能</span><svg class="icon sm"><use href="#i-chevron-right"></use></svg>
+    </button>
+  </nav>
+  <div class="rail-foot">
+    <a class="rail-link" href="/settings" title="设置" aria-label="设置" <%- activeNav === 'settings' ? 'aria-current="page"' : '' %>><svg class="icon"><use href="#i-settings"></use></svg><span>设置</span></a>
+    <a class="rail-link" href="/about" title="关于与更新" aria-label="关于与更新" <%- activeNav === 'about' ? 'aria-current="page"' : '' %>><svg class="icon"><use href="#i-info"></use></svg><span>关于</span><small>v<%= appVersion %></small></a>
+  </div>
+</aside>

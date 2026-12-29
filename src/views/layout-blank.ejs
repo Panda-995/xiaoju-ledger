@@ -4,17 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf" content="<%= csrf %>">
-<meta name="theme-color" content="#155849">
+<meta name="theme-color" content="#f8f6f0">
 <title><%= title ? title + ' · ' + siteName : siteName %></title>
 <link rel="stylesheet" href="/static/css/app.css?v=<%= typeof assetV !== 'undefined' ? assetV.css : '' %>">
 <link rel="manifest" href="/static/manifest.webmanifest">
-<link rel="icon" href="/static/mark.svg">
+<link rel="icon" href="/static/kitty-mark.png">
 </head>
 <body>
 <div class="auth-wrap">
   <div class="auth-card">
     <div class="auth-brand">
-      <img src="/static/mark.svg" width="44" height="44" alt="">
       <div>
         <b><%= siteName %></b>
         <span>家庭收支与资产管理</span>

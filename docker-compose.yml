@@ -1,8 +1,8 @@
 services:
   homeledger:
-    # 预构建镜像（GitHub Actions 自动发布）；ghcr.milu.moe 为加速中转，直连可换 ghcr.io/panda-995/homeledger:latest
-    image: ghcr.milu.moe/panda-995/homeledger:latest
-    # 想本地构建时，注释掉上面 image 行并取消下一行注释：
+    # 由 main 自动发布，支持 AMD64 / ARM64
+    image: ghcr.io/panda-995/homeledger:latest
+    # 使用本地源码时，注释 image 并取消下一行注释
     # build: .
     container_name: homeledger
     restart: unless-stopped
@@ -13,14 +13,14 @@ services:
       TZ: Asia/Shanghai
       PORT: "5111"
       DATA_DIR: /data
-      # 支持在命令行直接覆盖，不用编辑本文件：
-      #   SESSION_SECRET=$(openssl rand -hex 32) ADMIN_PASSWORD=你的密码 docker compose up -d
-      SESSION_SECRET: "${SESSION_SECRET:-please-change-this-session-secret}"
+      # 从同目录的 .env 读取，首次部署前请设置这两个值
+      SESSION_SECRET: "${SESSION_SECRET:?请设置 SESSION_SECRET}"
       # 首次启动自动创建管理员（仅当库中还没有任何用户时生效）
       ADMIN_USER: "${ADMIN_USER:-admin}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin888}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?请设置 ADMIN_PASSWORD}"
       # 开放自助注册默认关闭（安全默认）；需要开放时改为 true
       ALLOW_REGISTER: "${ALLOW_REGISTER:-false}"
+    # 首次使用时为容器用户（UID 1000）授予 ./data 读写权限
     volumes:
       # 飞牛 NAS：把左侧换成你自己的共享文件夹路径，例如
       #   /vol1/1000/docker/homeledger/data
@@ -28,5 +28,5 @@ services:
 
 # 说明：
 # 1. 所有数据（SQLite 数据库 + 账单截图附件）都在 ./data 目录下，
-#    备份时直接复制该目录即可，迁移时整目录搬走即可。
+#    备份前先停止服务，复制整个目录后再启动。
 # 2. 部署完成后访问 http://<NAS内网IP>:5111

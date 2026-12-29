@@ -1,5 +1,5 @@
 /* ============================================================
-   家账簿 · AI 记账助手（全局浮动面板）
+   小橘记账 · AI 记账助手（全局浮动面板）
    依赖 layout.ejs 注入的 #aiFab / #aiPanel 结构与 meta[name=csrf]
    ============================================================ */
 'use strict';
@@ -27,26 +27,54 @@
   }
 
   /* ------------------------------ 开合 ------------------------------ */
-  function open() {
+  const topBtn = $('aiTopBtn');
+  let opener;
+  function fitPanel() {
+    if (panel.classList.contains('hidden')) return;
+    const viewport = window.visualViewport;
+    const height = viewport?.height || window.innerHeight;
+    const keyboard = window.innerHeight - height > 120;
+    const nav = document.querySelector('.mobile-nav');
+    const gap = keyboard || height < 440 ? 8 : (nav?.offsetHeight || 0) + 10;
+    const headroom = keyboard || height < 440 ? 8 : document.querySelector('.topbar').offsetHeight + 8;
+    const panelHeight = Math.min(520, height - gap - headroom);
+    const y = (viewport?.offsetTop || 0) + (nav?.offsetHeight ? height - gap - panelHeight : headroom);
+    panel.style.height = panelHeight + 'px';
+    panel.style.top = y + 'px';
+  }
+  window.visualViewport?.addEventListener('resize', fitPanel);
+  window.visualViewport?.addEventListener('scroll', fitPanel);
+  window.addEventListener('resize', fitPanel);
+  function open(e) {
+    if (!panel.classList.contains('hidden')) return close();
+    opener = e.currentTarget;
+    topBtn?.setAttribute('aria-expanded', 'true');
     panel.classList.remove('hidden');
     fab.classList.add('hidden');
+    fitPanel();
     msgs.scrollTop = msgs.scrollHeight;
-    textEl.focus();
+    textEl.focus({ preventScroll: true });
   }
-  function close() {
+  function close(restore = true) {
+    topBtn?.setAttribute('aria-expanded', 'false');
     panel.classList.add('hidden');
     fab.classList.remove('hidden');
+    if (restore) opener?.focus({ preventScroll: true });
   }
   fab.addEventListener('click', open);
-  // 桌面端顶栏入口（悬浮球仅移动端显示）
-  const topBtn = document.getElementById('aiTopBtn');
-  if (topBtn) topBtn.addEventListener('click', open);
-  $('aiClose').addEventListener('click', close);
+  topBtn?.addEventListener('click', open);
+  $('aiClose').addEventListener('click', () => close());
+  function dismissOutside(e) {
+    if (!panel.classList.contains('hidden') && !panel.contains(e.target) &&
+        !topBtn?.contains(e.target) && !fab.contains(e.target) && !e.target.closest('dialog')) close(false);
+  }
+  document.addEventListener('pointerdown', dismissOutside);
+  document.addEventListener('focusin', dismissOutside);
   $('aiClear').addEventListener('click', () => {
     while (msgs.children.length > 1) msgs.removeChild(msgs.lastChild);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.classList.contains('hidden')) close();
+    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && !panel.classList.contains('hidden')) close();
   });
 
   /* --------------------------- 输入与附件 --------------------------- */
@@ -55,7 +83,7 @@
     textEl.style.height = Math.min(textEl.scrollHeight, 110) + 'px';
   });
   textEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
   });
   sendBtn.addEventListener('click', send);
   attachBtn.addEventListener('click', () => fileEl.click());

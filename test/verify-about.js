@@ -62,17 +62,32 @@ const csrfOf = (html) => (html.match(/name="_csrf"\s+value="([^"]+)"/) || [])[1]
   /* --- 页面挂载 --- */
   r = await req('GET', '/');
   check('侧栏出现「关于」入口', r.text.includes('href="/about"'));
+  r = await req('GET', '/settings', { cookie });
+  check('设置直达版本记录', r.status === 200 && r.text.includes('href="/about#updates"'));
   r = await req('GET', '/about', { cookie });
   check('关于页可访问', r.status === 200, `HTTP ${r.status}`);
-  check('显示当前版本号 v1.0.0', r.text.includes('v1.0.0'));
-  check('产品介绍渲染', r.text.includes('家账簿 HomeLedger') && r.text.includes('自托管'));
+  const version = require('../package.json').version;
+  const { CHANGELOG } = require('../src/lib/about');
+  check('关于页当前版本', r.text.includes('v' + version) && r.text.includes('当前版本'));
+  check('所有历史版本和补记均可查看', CHANGELOG.every(row => r.text.includes(row.version ? 'v' + row.version : row.milestone)));
+  const guard = require('../scripts/check-web-release');
+  const strict = require('node:assert/strict');
+  strict.throws(() => guard.checkUpdate(['public/css/app.css'], CHANGELOG, CHANGELOG), /新增说明/);
+  strict.throws(() => guard.checkUpdate(['src/views/layout.ejs'], CHANGELOG, CHANGELOG), /新增说明/);
+  const append = [{ ...CHANGELOG[0], items: [...CHANGELOG[0].items, '增加按日收支'] }, ...CHANGELOG.slice(1)];
+  guard.checkUpdate(['src/routes/dashboard.js'], CHANGELOG, append);
+  strict.throws(() => guard.checkUpdate(['src/lib/web-releases.json'], CHANGELOG, CHANGELOG.slice(0, -1)), /不能丢失/);
+  strict.throws(() => guard.checkUpdate(['src/routes/dashboard.js'], CHANGELOG, [{ ...CHANGELOG[0], items: ['增加按日收支'] }, ...CHANGELOG.slice(1)]), /保留原记录/);
+  guard.checkUpdate(['README.md'], CHANGELOG, CHANGELOG);
+  check('网页变更需要新增更新记录，纯文档修改除外', true);
+  check('产品介绍渲染', r.text.includes('小橘记账') && r.text.includes('自托管'));
   check('功能亮点卡片渲染（6 个）', (r.text.match(/about-feature"/g) || []).length === 6, String((r.text.match(/about-feature"/g) || []).length));
   check('版本日志渲染（含 1.0.0 首发）', r.text.includes('版本日志') && r.text.includes('v1.0.0') && r.text.includes('首个公开发布版本'));
   check('统计卡渲染（记录笔数/陪伴天数）', r.text.includes('记录笔数') && r.text.includes('陪伴天数'));
-  check('隐私声明渲染', r.text.includes('数据与隐私') && r.text.includes('不上传任何第三方服务器'));
+  check('隐私声明渲染', r.text.includes('数据与隐私') && r.text.includes('配置的模型服务'));
   check('技术栈渲染', r.text.includes('技术栈') && r.text.includes('Node.js'));
   check('作者与 AI 辅助声明渲染', r.text.includes('Panda-995') && r.text.includes('AI 辅助') && r.text.includes('sucraft-hub/homeledger'));
-  check('维护者声明为 fork 身份', r.text.includes('由 Panda-995 维护') && r.text.includes('原项目'));
+  check('保留项目来源和重构声明', r.text.includes('由 Panda-995 重构与维护') && r.text.includes('项目源自'));
 
   /* --- 反馈区：仓库已配置 → 渲染 GitHub Issues 外链 --- */
   check('已配置仓库时渲染 GitHub Issues 外链', r.text.includes('href="https://github.com/Panda-995/homeledger/issues"'));

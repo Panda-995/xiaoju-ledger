@@ -21,3 +21,6 @@ packaging
 .github
 skills
 openclaw-skill
+android
+docs
+.env.*

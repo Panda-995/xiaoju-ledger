@@ -9,7 +9,7 @@ const ok = (name, cond, detail) => out.push((cond ? 'PASS ' : 'FAIL ') + name + 
 
 // 1) 所有 EJS 模板可编译
 const viewsDir = path.join(ROOT, 'src', 'views');
-const views = fs.readdirSync(viewsDir).filter((f) => f.endsWith('.ejs'));
+const views = fs.readdirSync(viewsDir, { recursive: true }).filter((f) => f.endsWith('.ejs')).map(f => f.replaceAll('\\', '/'));
 let ejsFail = 0;
 for (const v of views) {
   try {
@@ -40,11 +40,11 @@ for (const f of jsFiles) {
 }
 ok(`全部 ${jsFiles.length} 个 JS 文件语法通过`, synFail === 0);
 
-// 3) 版本一致性：package.json vs about.js CHANGELOG 头部
-const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const aboutSrc = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'about.js'), 'utf8');
-const m = aboutSrc.match(/version:\s*'([^']+)'/);
-ok(`版本一致（package.json ${pkgVer} = CHANGELOG 头部 ${m ? m[1] : '?'}）`, !!m && m[1] === pkgVer);
+// 3) 关于页与包版本使用真实发布数据校验。
+execFileSync(process.execPath, ['scripts/check-web-release.js'], { cwd: ROOT, stdio: 'inherit' });
+ok('网页版本与关于页、依赖锁一致', true);
+require('../scripts/update-readme')(true);
+ok('README 与网页、安卓更新记录一致', true);
 
 // 4) 悬空引用：已删除的视图不再被路由引用
 const routeSrc = fs.readdirSync(path.join(ROOT, 'src', 'routes')).map((f) => fs.readFileSync(path.join(ROOT, 'src', 'routes', f), 'utf8')).join('\n') + fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
@@ -63,6 +63,9 @@ ok('根目录无遗留临时文件', leftovers.length === 0, leftovers.join(', '
 
 // 7) 静态资源与数据目录约定
 ok('public/css/app.css 与 public/js/app.js 存在', fs.existsSync(path.join(ROOT, 'public/css/app.css')) && fs.existsSync(path.join(ROOT, 'public/js/app.js')));
+ok('新版工作区资源齐全', ['css/workspace.css', 'js/workspace.js', 'kitty.png', 'kitty-mark.png'].every(f => fs.existsSync(path.join(ROOT, 'public', f))));
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'manifest.webmanifest'), 'utf8'));
+ok('安装名称与关于页一致', manifest.name === require('../src/lib/about').APP.name);
 ok('fpk 打包脚本存在', fs.existsSync(path.join(ROOT, 'packaging/fpk/make-fpk.py')));
 
 console.log(out.join('\n'));

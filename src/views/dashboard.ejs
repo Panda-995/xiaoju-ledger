@@ -5,35 +5,29 @@
   // 首页仅列出前八类，其余部分也要计入圆环的分母，和右侧百分比一致。
   var remainder = cur.expense - cats.reduce(function(sum, c){ return sum + c.total; }, 0);
   if (remainder > 0) donutItems.push({ name: '其余分类', value: remainder / 100, color: '#8996ab' });
-  var todayExpense = todayList.filter(function(t){ return t.is_expense; }).reduce(function(s,t){ return s + t.amount_base_cents; }, 0);
   var symbol = helpers.currencySymbol(baseCurrency);
   var assetBase = Number(overview.assets) + Math.abs(overview.liabilities);
-  var period = month === today.slice(0, 7) ? '本月' : monthLabel;
+  var period = current ? '本月' : monthLabel;
+  var wideAmounts = Math.max(Math.abs(cur.net), cur.income, cur.expense) >= 10000000;
 %>
 <div class="dashboard">
-  <section class="month-scene" aria-label="<%= monthLabel %>收支">
-    <div class="month-switch">
-      <a href="/?month=<%= prevMonth %>" aria-label="上个月"><svg class="icon sm"><use href="#i-chevron-left"></use></svg></a>
-      <span><%= monthLabel %></span>
-      <a href="/?month=<%= helpers.addMonths(month,1) %>" aria-label="下个月"><svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
-      <% if (month !== today.slice(0,7)) { %><a class="back-month" href="/">回到本月</a><% } %>
-    </div>
+  <div class="money-strip<%= wideAmounts ? ' wide-amounts' : '' %>">
+    <section class="month-scene" aria-label="<%= monthLabel %>收支">
     <div class="balance-line">
       <span>月结余</span>
       <strong><small><%= symbol %></small><%= helpers.fmtAmount(cur.net) %></strong>
     </div>
-    <div class="scene-flows">
+    <a class="scene-meta" href="/transactions?month=<%= month %>">查看 <%= cur.count %> 笔账单<svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
+    </section>
+    <div class="scene-flows" aria-label="月收入和支出">
       <% [{ label: '收入', kind: 'income', change: incDelta }, { label: '支出', kind: 'expense', change: expDelta }].forEach(function(item){ %>
         <a class="<%= item.kind %>" href="/transactions?month=<%= month %>&kind=<%= item.kind %>">
-          <span><svg class="icon sm"><use href="#i-arrow-up-right"></use></svg><%= item.label %></span>
+          <span><i><svg class="icon"><use href="#i-arrow-up-right"></use></svg></i><%= item.label %></span>
           <b><%= helpers.fmtAmount(cur[item.kind]) %></b>
           <small><% if (!prev[item.kind]) { %>上月无<%= item.label %><% } else if (!item.change) { %>与上月持平<% } else { %>较上月 <%= item.change > 0 ? '↑' : '↓' %> <%= Math.abs(item.change).toFixed(1) %>%<% } %></small>
         </a>
       <% }); %>
     </div>
-    <a class="scene-meta" href="/transactions?month=<%= month %>">共 <%= cur.count %> 笔　日均支出 <%= helpers.fmtAmount(Math.round(cur.expense / daysInMonth)) %><svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
-  </section>
-
   <section class="wealth">
     <div class="wealth-head">
       <span><svg class="icon"><use href="#i-wallet"></use></svg>当前净资产</span>
@@ -47,9 +41,11 @@
       <span>总资产<b><%= helpers.fmtAmount(overview.assets) %></b></span>
       <span>总负债<b><%= helpers.fmtAmount(overview.liabilities) %></b></span>
     </div>
-    <details class="balances">
-      <summary>账户余额（<%= overview.accounts.length %>）<svg class="icon sm"><use href="#i-chevron-down"></use></svg></summary>
-      <div class="balance-list">
+    <button class="balances" type="button" aria-expanded="false" aria-controls="balanceList">
+      账户余额（<%= overview.accounts.length %>）<svg class="icon sm"><use href="#i-chevron-down"></use></svg>
+    </button>
+  </section>
+  <div class="balance-list" id="balanceList" hidden>
       <% if (!overview.accounts.length) { %>
         <div class="empty" style="padding:16px"><a href="/accounts">添加账户</a></div>
       <% } else { %>
@@ -60,32 +56,58 @@
           </div>
         <% }); %>
         <% if (overview.accounts.length > 6) { %>
-          <div class="tiny muted mt8">还有 <%= overview.accounts.length - 6 %> 个账户…</div>
+          <div class="tiny muted mt8"><a href="/accounts">其余 <%= overview.accounts.length - 6 %> 个账户 →</a></div>
         <% } %>
       <% } %>
-      </div>
-    </details>
-  </section>
+  </div>
+  </div>
 
   <div class="home-ledger">
+    <% if (cur.expense > 0) {
+      const dayValues = new Map(daily.map(d => [d.date, d.expense]));
+      const maxDay = Math.max(1, ...dayValues.values());
+    %>
+    <section class="card pulse" aria-label="每日支出">
+      <div class="pulse-head">
+        <h2>每日支出</h2>
+        <div class="pulse-readout"><output class="pulse-label">日均 <%= symbol %><%= helpers.fmtAmount(Math.round(cur.expense / daysInMonth)) %></output>
+          <a class="pulse-detail" hidden>看明细<svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
+        </div>
+      </div>
+      <div class="day-bars" aria-label="选择日期查看明细">
+        <% for (let day = 1; day <= daysInMonth; day++) {
+           const date = month + '-' + helpers.pad(day);
+           const amount = dayValues.get(date) || 0;
+           const label = day + ' 日　' + symbol + helpers.fmtAmount(amount);
+        %>
+          <a href="/calendar?month=<%= month %>&date=<%= date %>#selectedDay" aria-label="<%= label %>" data-day="<%= label %>" <%- date === today ? 'aria-current="date"' : '' %>>
+            <span><i class="<%= amount === maxDay ? 'peak' : '' %>" style="height:<%= amount ? Math.max(3, amount / maxDay * 100) : 0 %>%"></i></span>
+            <small><%= day === 1 || day % 7 === 0 && day < daysInMonth - 2 || day === daysInMonth ? day : '' %></small>
+          </a>
+        <% } %>
+      </div>
+    </section>
+    <% } %>
     <section class="card" data-switcher>
       <div class="panel-head">
         <div class="view-tabs">
-          <button type="button" aria-controls="recentPanel" aria-pressed="true">最近账单</button>
+          <button type="button" aria-controls="recentPanel" aria-pressed="true"><%= current ? '最近账单' : '当月账单' %></button>
           <button type="button" aria-controls="trendPanel" aria-pressed="false">收支趋势</button>
         </div>
-        <a href="/transactions">全部账单 <svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
+        <a href="/transactions<%= current ? '' : '?month=' + month %>">全部账单 <svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
       </div>
       <div id="recentPanel">
+        <% if (current) { %>
         <div class="today-strip">
           <svg class="icon sm"><use href="#i-calendar-days"></use></svg>
           <time datetime="<%= today %>">今天　<%= today.slice(5).replace('-', ' 月 ') %> 日 <%= helpers.weekdayOf(today) %></time>
-          <span>支出 <b><%= symbol %><%= helpers.fmtAmount(todayExpense) %></b>　<%= todayList.length %> 笔</span>
+          <span>支出 <b><%= symbol %><%= helpers.fmtAmount(daySummary.expense) %></b>　<%= daySummary.count %> 笔</span>
         </div>
+        <% } %>
         <%- include('partials/txn-list', { groups: recent.length ? [{ items: recent }] : [], bulk: false, inlineDate: true }) %>
       </div>
       <div id="trendPanel" hidden>
-        <div class="row between mt16 mb16"><h3>近 6 个月收支</h3><a class="small" href="/reports">详细报表</a></div>
+        <div class="row between mt16 mb16"><h3><%= current ? '近 6 个月收支' : '截至' + monthLabel + '的半年收支' %></h3><a class="small" href="/reports">详细报表</a></div>
       <% if (!trend.some(function(t){ return t.expense || t.income; })) { %>
         <div class="empty">近 6 个月暂无收支记录</div>
       <% } else { %>
@@ -138,7 +160,7 @@
 
     <div class="card">
       <div class="card-head">
-        <h2>预算进度</h2>
+        <h2><%= current ? '预算进度' : '当前预算进度' %></h2>
         <a class="btn btn-sm btn-ghost" href="/budgets">管理</a>
       </div>
       <% if (!budgets.length) { %>

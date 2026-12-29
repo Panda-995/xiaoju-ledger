@@ -20,7 +20,8 @@
   <input type="hidden" name="back" value="<%= back %>">
 
   <div class="entry-sheet">
-    <div class="entry-main">
+    <div class="entry-top">
+      <div class="entry-kind">
       <div class="type-tabs entry-types">
         <% mainTypes.forEach(function(key){ %>
           <button type="button" data-type="<%= key %>"><%= TXN_TYPE_MAP[key].label %></button>
@@ -34,6 +35,7 @@
           <button type="button" class="chip" data-type="<%= x.key %>"><%= x.label %></button>
         <% }); %>
       </div>
+      </div>
       <div class="entry-sum">
         <label for="f-amount">金额</label>
           <div class="amount-input">
@@ -42,6 +44,8 @@
           </div>
         </div>
 
+    </div>
+    <div class="entry-main">
         <div class="entry-pair">
           <div class="field">
             <label>日期</label>
@@ -141,16 +145,21 @@
       </details>
     </div>
     <div id="f-cat-wrap" class="entry-cats">
-        <div class="card-head">
+        <div class="card-head cat-head">
           <h2>分类</h2>
           <span class="muted small" id="cat-hint"><%= t.category_path && t.category_path !== '未分类' ? t.category_path : '未选择' %></span>
+          <label class="cat-search">
+            <svg class="icon sm"><use href="#i-search"></use></svg>
+            <input type="search" id="catSearch" placeholder="搜分类" aria-label="搜索当前类型的分类" autocomplete="off">
+          </label>
         </div>
+        <p class="muted small" id="catEmpty" role="status" hidden>没有匹配的分类，请换个关键词。</p>
 
         <% ['expense','income'].forEach(function(kind){ %>
           <div class="cat-section <%= kind === catKind ? '' : 'hidden' %>" data-cat-kind="<%= kind %>">
             <div class="category-tabs">
               <% (kind === 'expense' ? form.expenseTree : form.incomeTree).forEach(function(root, idx){ %>
-                <button type="button" class="cat-parent" data-target="root-<%= kind %>-<%= root.id %>"><%= root.icon %> <%= root.name %></button>
+                <button type="button" class="cat-parent" title="<%= root.name %>" data-target="root-<%= kind %>-<%= root.id %>"><%= root.icon %> <%= root.name %></button>
               <% }); %>
             </div>
             <div class="category-picker">
@@ -159,15 +168,15 @@
                   <div class="small bold muted mb8"><%= root.icon %> <%= root.name %></div>
                   <div class="cat-grid">
                     <% root.children.forEach(function(c){ %>
-                      <a class="cat-item <%= Number(t.category_id) === Number(c.id) ? 'selected' : '' %>" href="#" data-id="<%= c.id %>" data-name="<%= c.name %>" data-path="<%= root.name %>/<%= c.name %>">
+                      <button type="button" class="cat-item <%= Number(t.category_id) === Number(c.id) ? 'selected' : '' %>" aria-pressed="<%= Number(t.category_id) === Number(c.id) %>" data-id="<%= c.id %>" data-name="<%= c.name %>" title="<%= root.name %> / <%= c.name %>" data-path="<%= root.name %>/<%= c.name %>">
                         <span class="ci"><%= c.icon %></span>
                         <span><%= c.name %></span>
-                      </a>
+                      </button>
                     <% }); %>
-                    <a class="cat-item <%= Number(t.category_id) === Number(root.id) ? 'selected' : '' %>" href="#" data-id="<%= root.id %>" data-name="<%= root.name %>" data-path="<%= root.name %>（不细分）">
+                    <button type="button" class="cat-item <%= Number(t.category_id) === Number(root.id) ? 'selected' : '' %>" aria-pressed="<%= Number(t.category_id) === Number(root.id) %>" data-id="<%= root.id %>" data-name="<%= root.name %>" data-path="<%= root.name %>（不细分）">
                       <span class="ci"><%= root.icon %></span>
                       <span>不细分</span>
-                    </a>
+                    </button>
                   </div>
                 </div>
               <% }); %>

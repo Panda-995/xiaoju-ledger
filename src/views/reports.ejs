@@ -36,7 +36,7 @@
 
 </div>
 
-<div class="summary report-summary mb16">
+<div class="summary report-summary mb16<%= Math.max(sum.income, sum.expense) >= 100000000 ? ' wide-amounts' : '' %>">
   <div class="stat">
     <div class="label">支出合计</div>
     <div class="value amount expense"><%= helpers.fmtAmount(sum.expense) %></div>

@@ -435,7 +435,7 @@ router.get('/recurring', (req, res) => {
 router.get('/settings', (req, res) => {
   const cfg = ai.getAiConfig();
   ok(res, {
-    site: { name: require('../db').getSetting('site.name', '家账簿'), currency: require('../db').getSetting('site.currency', 'CNY') },
+    site: { name: require('../db').getSetting('site.name', '小橘记账'), currency: require('../db').getSetting('site.currency', 'CNY') },
     ai: {
       enabled: cfg.enabled, base_url: cfg.baseUrl, model: cfg.model,
       vision: cfg.vision, timeout_ms: cfg.timeoutMs, auto_save: cfg.autoSave,

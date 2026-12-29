@@ -1,4 +1,5 @@
 <%
+  var allowBulk = ledger && canWrite(ledger.role);
   var qs = function(extra){
     var o = Object.assign({}, f, extra || {});
     var parts = [];
@@ -92,7 +93,7 @@
     </details>
   </form>
   <div class="bill-result">
-<div class="bill-totals">
+<div class="bill-totals<%= Math.max(result.sum.income, result.sum.expense) >= 10000000 ? ' wide-amounts' : '' %>">
     <span class="muted small"><%= f.month ? f.month + " · " : "" %>共 <b><%= result.total %></b> 笔</span>
     <span class="small">支出 <b class="amount expense"><%= helpers.fmtAmount(result.sum.expense) %></b></span>
     <span class="small">收入 <b class="amount income"><%= helpers.fmtAmount(result.sum.income) %></b></span>
@@ -104,11 +105,13 @@
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <input type="hidden" name="back" value="<%= path + qs({}) %>">
   <div class="card">
+    <% if (allowBulk) { %>
     <div class="row mb12">
       <label class="check"><input type="checkbox" id="bulk-all"> 全选本页</label>
       <span class="muted tiny">勾选后可用下方批量操作</span>
     </div>
-    <%- include('partials/txn-list', { groups: groups, bulk: true }) %>
+    <% } %>
+    <%- include('partials/txn-list', { groups: groups, bulk: allowBulk }) %>
   </div>
 
   <% if (result.pages > 1) { %>
@@ -124,32 +127,40 @@
     </div>
   <% } %>
 
+  <% if (allowBulk) { %>
   <div class="card hidden" id="bulk-bar">
-    <div class="bulk-actions">
-      <span class="small">已选 <b id="bulk-count">0</b> 笔</span>
-      <button class="btn btn-sm" name="action" value="reimbursable" type="submit">标记待报销</button>
-      <button class="btn btn-sm btn-danger" name="action" value="delete" type="submit">删除</button>
+    <div class="bulk-summary">
+      <span aria-live="polite">已选 <b id="bulk-count">0</b> 笔</span>
+      <button type="button" class="btn btn-sm btn-ghost" id="bulk-cancel">取消选择</button>
+      <button type="button" class="btn btn-sm btn-primary" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-tools">批量操作 <svg class="icon sm"><use href="#i-chevron-down"></use></svg></button>
     </div>
-    <div class="bulk-field">
-      <select name="category_id" aria-label="改分类为">
-        <option value="">改分类为…</option>
-        <% form.expenseCats.forEach(function(c){ if (c.parent_id) { %><option value="<%= c.id %>"><%= c.path %></option><% } }); %>
-        <% form.incomeCats.forEach(function(c){ if (c.parent_id) { %><option value="<%= c.id %>"><%= c.path %></option><% } }); %>
-      </select>
-      <button class="btn btn-sm" name="action" value="category" type="submit">应用</button>
-    </div>
-    <div class="bulk-field">
-      <input type="text" name="tag" placeholder="标签名">
-      <button class="btn btn-sm" name="action" value="tag" type="submit">加标签</button>
-    </div>
-    <div class="bulk-field">
-      <select name="account_id" aria-label="报销入账到">
-        <option value="">报销入账到…</option>
-        <% form.accounts.forEach(function(a){ %><option value="<%= a.id %>"><%= a.name %></option><% }); %>
-      </select>
-      <button class="btn btn-sm btn-primary" name="action" value="reimburse" type="submit">报销入账</button>
+    <div id="bulk-tools">
+      <div class="bulk-actions">
+        <button class="btn btn-sm" name="action" value="reimbursable" type="submit">标记待报销</button>
+        <button class="btn btn-sm btn-danger" name="action" value="delete" type="submit">删除</button>
+      </div>
+      <div class="bulk-field">
+        <select name="category_id" aria-label="改分类为">
+          <option value="">改分类为…</option>
+          <% form.expenseCats.forEach(function(c){ if (c.parent_id) { %><option value="<%= c.id %>"><%= c.path %></option><% } }); %>
+          <% form.incomeCats.forEach(function(c){ if (c.parent_id) { %><option value="<%= c.id %>"><%= c.path %></option><% } }); %>
+        </select>
+        <button class="btn btn-sm" name="action" value="category" type="submit">应用</button>
+      </div>
+      <div class="bulk-field">
+        <input type="text" name="tag" placeholder="标签名">
+        <button class="btn btn-sm" name="action" value="tag" type="submit">加标签</button>
+      </div>
+      <div class="bulk-field">
+        <select name="account_id" aria-label="报销入账到">
+          <option value="">报销入账到…</option>
+          <% form.accounts.forEach(function(a){ %><option value="<%= a.id %>"><%= a.name %></option><% }); %>
+        </select>
+        <button class="btn btn-sm btn-primary" name="action" value="reimburse" type="submit">报销入账</button>
+      </div>
     </div>
   </div>
+  <% } %>
 </form>
   </div>
 </div>

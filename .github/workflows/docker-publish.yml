@@ -24,12 +24,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Use Node 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
+
+      - name: Verify web release notes
+        env:
+          WEB_BASE: ${{ github.event.before }}
+        run: node scripts/check-web-release.js "$WEB_BASE"
+
+      - name: Verify README and Android version history
+        run: node scripts/update-readme.js --check
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -40,8 +50,27 @@ jobs:
       - name: Static self-check
         run: node test/selfcheck-static.js
 
-  build-and-push:
+  smoke:
     needs: test
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Check native image and persistent data
+        run: |
+          mkdir data
+          sudo chown 1000:1000 data
+          docker build -t ghcr.io/panda-995/homeledger:latest .
+          node test/verify-image.js
+
+  build-and-push:
+    needs: smoke
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

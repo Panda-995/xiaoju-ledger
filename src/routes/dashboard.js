@@ -18,7 +18,7 @@ router.get('/', auth.requireLogin, (req, res, next) => {
     return res.render('no-ledger', { title: '开始使用', activeNav: 'home' });
   }
   const ledgerId = Number(ledger.id);
-  const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : monthOfToday();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? req.query.month : monthOfToday();
   const range = { start: `${month}-01`, end: `${month}-31` };
 
   const cur = txn.summary(ledgerId, range.start, range.end);
@@ -26,7 +26,8 @@ router.get('/', auth.requireLogin, (req, res, next) => {
   const prev = txn.summary(ledgerId, `${prevMonth}-01`, `${prevMonth}-31`);
 
   const daily = txn.dailyBreakdown(ledgerId, range.start, range.end);
-  const trend = txn.monthlyTrend(ledgerId, 6);
+  const current = month === monthOfToday();
+  const trend = txn.monthlyTrend(ledgerId, 6, new Date(month + '-01T12:00:00'));
   const cats = txn.categoryBreakdown(ledgerId, range.start, range.end, 'expense');
   const incomeCats = txn.categoryBreakdown(ledgerId, range.start, range.end, 'income');
   const overview = txn.accountOverview(ledgerId);
@@ -42,9 +43,9 @@ router.get('/', auth.requireLogin, (req, res, next) => {
     return { ...b, used, ratio: b.amount_cents > 0 ? (used / Number(b.amount_cents)) * 100 : 0, rangeLabel: r.label };
   });
 
-  const recent = txn.listTransactions(ledgerId, { pageSize: 8, page: 1 }).rows;
+  const recent = txn.listTransactions(ledgerId, { month: current ? '' : month, pageSize: 8, page: 1 }).rows;
   require('../lib/attachments').attachCounts(recent);
-  const todayList = txn.listTransactions(ledgerId, { from: todayStr(), to: todayStr(), pageSize: 100 }).rows;
+  const daySummary = daily.find(day => day.date === todayStr()) || { expense: 0, count: 0 };
 
   const debts = all(
     "SELECT direction, COUNT(*) AS cnt, COALESCE(SUM(balance_cents),0) AS total FROM debts WHERE ledger_id = ? AND status = 'open' GROUP BY direction",
@@ -75,7 +76,7 @@ router.get('/', auth.requireLogin, (req, res, next) => {
     overview,
     budgets,
     recent,
-    todayList,
+    daySummary, current,
     debts,
     goals,
     upcoming,
@@ -97,7 +98,7 @@ router.get('/calendar', auth.requireLogin, (req, res) => {
   const ledger = res.locals.ledger;
   if (!ledger) return res.redirect('/');
   const ledgerId = Number(ledger.id);
-  const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : monthOfToday();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? req.query.month : monthOfToday();
   const days = txn.dailyBreakdown(ledgerId, `${month}-01`, `${month}-31`);
   const dayMap = new Map(days.map((d) => [d.date, d]));
   const cells = [];
@@ -111,12 +112,14 @@ router.get('/calendar', auth.requireLogin, (req, res) => {
   }
   const monthSummary = txn.summary(ledgerId, `${month}-01`, `${month}-31`);
   const maxExpense = Math.max(...days.map((d) => d.expense), 1);
-  const selected = req.query.date || todayStr();
+  const fallback = month === monthOfToday() ? todayStr() : (days[0]?.date || month + '-01');
+  const selected = cells.some(day => day && day.date === req.query.date) ? req.query.date : fallback;
   const selectedRows = txn.listTransactions(ledgerId, { from: selected, to: selected, pageSize: 100 }).rows;
+  const daySum = dayMap.get(selected) || { expense: 0, income: 0, count: 0 };
 
   res.render('calendar', {
     title: '记账日历', activeNav: 'calendar', month, monthLabel: u.monthLabel(month),
-    cells, days, monthSummary, maxExpense, selected, selectedRows, today: todayStr(), WEEKDAYS: u.WEEKDAYS,
+    cells, days, monthSummary, maxExpense, selected, selectedRows, daySum, today: todayStr(), WEEKDAYS: u.WEEKDAYS,
   });
 });
 

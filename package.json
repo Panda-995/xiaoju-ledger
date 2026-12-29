@@ -1,8 +1,8 @@
 {
   "name": "homeledger",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "家账簿 HomeLedger —— 自托管家庭记账系统：全类型记账 + AI 截图/文本自动记账 + 开放 API，纯后端 SSR，数据自持于 SQLite",
+  "description": "小橘记账，自托管的个人与家庭账本，支持多人协作、截图记账、预算、订阅和收支分析。",
   "main": "server.js",
   "scripts": {
     "start": "node --no-warnings server.js",

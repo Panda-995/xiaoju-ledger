@@ -4,78 +4,88 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf" content="<%= csrf %>">
-<meta name="theme-color" content="#155849">
+<meta name="theme-color" content="<%= user && user.theme === 'dark' ? '#1c1e26' : '#f8f6f0' %>">
 <meta name="color-scheme" content="light dark">
 <title><%= title ? title + ' · ' + siteName : siteName %></title>
 <link rel="stylesheet" href="/static/css/app.css?v=<%= assetV.css %>">
+<link rel="stylesheet" href="/static/css/workspace.css?v=<%= assetV.workspaceCss %>">
+<script>try { if (localStorage.getItem('hl.rail') === 'small') document.documentElement.dataset.rail = 'small'; } catch {}</script>
 <link rel="manifest" href="/static/manifest.webmanifest">
-<link rel="icon" href="/static/mark.svg">
+<link rel="icon" href="/static/kitty-mark.png">
 </head>
 <body>
 <%- include('partials/icons') %>
 <%
-  var mainLinks = [['home', '/', '总览'], ['transactions', '/transactions', '账单'], ['calendar', '/calendar', '日历'], ['reports', '/reports', '报表'], ['accounts', '/accounts', '账户']];
   var writable = ledger && canWrite(ledger.role);
+  var sections = [
+    ['日常记账', [
+      ['home', '/', 'house', '财务总览'],
+      ['new', '/transactions/new', 'pencil', '记一笔'],
+      ['transactions', '/transactions', 'list', '账单明细'],
+      ['calendar', '/calendar', 'calendar-days', '记账日历'],
+      ['ai', '/ai', 'bot', '截图记账'],
+      ['search', '/search', 'search', '高级搜索']
+    ]],
+    ['资产与计划', [
+      ['accounts', '/accounts', 'credit-card', '账户管理'],
+      ['budgets', '/budgets', 'target', '预算管理'],
+      ['subscriptions', '/subscriptions', 'receipt', '订阅扣费'],
+      ['recurring', '/recurring', 'repeat', '周期账单'],
+      ['goals', '/goals', 'piggy-bank', '储蓄目标'],
+      ['debts', '/debts', 'hand-coins', '借贷台账']
+    ]],
+    ['统计与整理', [
+      ['reports', '/reports', 'chart-column', '报表分析'],
+      ['categories', '/categories', 'tag', '分类管理'],
+      ['tags', '/tags', 'tags', '标签管理'],
+      ['import', '/import', 'download', '账单导入'],
+      ['export', '/export', 'upload', '导出备份']
+    ]],
+    ['账本与系统', [
+      ['ledgers', '/ledgers', 'library', '账本管理'],
+      ['members', '/members', 'users-round', '成员权限'],
+      ['notifications', '/notifications', 'bell', '通知中心'],
+      ['settings', '/settings', 'settings', '设置'],
+      ['about', '/about', 'info', '关于']
+    ]]
+  ];
+  var pages = sections.flatMap(group => group[1]).filter(link => writable || !['new', 'import'].includes(link[0]));
 %>
 <dialog class="sidebar" id="sidebarNav" aria-labelledby="navLabel">
-  <div class="menu-head"><h2 id="navLabel">全部功能</h2>
+  <div class="menu-head">
+    <h2 id="navLabel">全部功能</h2>
     <button class="btn btn-icon btn-ghost" id="navDrawerClose" type="button" aria-label="关闭菜单"><svg class="icon"><use href="#i-x"></use></svg></button>
   </div>
-    <nav>
+  <form class="jump-search" action="/transactions" method="get">
+    <svg class="icon"><use href="#i-search"></use></svg>
+    <input type="search" name="q" id="jumpText" autocomplete="off" placeholder="搜功能、商家或备注" aria-label="搜功能或账单" autofocus>
+    <button type="submit" class="btn btn-sm" id="jumpBills" hidden>查账单</button>
+  </form>
+  <nav aria-label="所有页面">
+    <% sections.forEach(function(group) { %>
       <div class="nav-group">
-        <div class="nav-title">记账</div>
-        <a class="nav-item <%= activeNav === 'home' ? 'active' : '' %>" href="/"><svg class="icon"><use href="#i-house"></use></svg>总览</a>
-        <% if (writable) { %><a class="nav-item <%= activeNav === 'new' ? 'active' : '' %>" href="/transactions/new"><svg class="icon"><use href="#i-pencil"></use></svg>记一笔</a><% } %>
-        <a class="nav-item <%= activeNav === 'transactions' ? 'active' : '' %>" href="/transactions"><svg class="icon"><use href="#i-list"></use></svg>账单明细</a>
-        <a class="nav-item <%= activeNav === 'calendar' ? 'active' : '' %>" href="/calendar"><svg class="icon"><use href="#i-calendar-days"></use></svg>记账日历</a>
-        <a class="nav-item <%= activeNav === 'ai' ? 'active' : '' %>" href="/ai"><svg class="icon"><use href="#i-bot"></use></svg>AI 截图记账</a>
-        <a class="nav-item <%= activeNav === 'search' ? 'active' : '' %>" href="/search"><svg class="icon"><use href="#i-search"></use></svg>搜索筛选</a>
+        <div class="nav-title"><%= group[0] %></div>
+        <% group[1].forEach(function(link){ if (!pages.includes(link)) return; %>
+          <a class="nav-item <%= activeNav === link[0] ? 'active' : '' %>" href="<%= link[1] %>" data-key="<%= link[0] %>">
+            <svg class="icon"><use href="#i-<%= link[2] %>"></use></svg><%= link[3] %><% if (link[0] === 'notifications' && unreadCount) { %><span class="count"><%= unreadCount %></span><% } %>
+          </a>
+        <% }); %>
       </div>
-
-      <div class="nav-group">
-        <div class="nav-title">资产与计划</div>
-        <a class="nav-item <%= activeNav === 'accounts' ? 'active' : '' %>" href="/accounts"><svg class="icon"><use href="#i-credit-card"></use></svg>账户管理</a>
-        <a class="nav-item <%= activeNav === 'budgets' ? 'active' : '' %>" href="/budgets"><svg class="icon"><use href="#i-target"></use></svg>预算管理</a>
-        <a class="nav-item <%= activeNav === 'recurring' ? 'active' : '' %>" href="/recurring"><svg class="icon"><use href="#i-repeat"></use></svg>周期账单</a>
-        <a class="nav-item <%= activeNav === 'subscriptions' ? 'active' : '' %>" href="/subscriptions"><svg class="icon"><use href="#i-receipt"></use></svg>订阅扣费</a>
-        <a class="nav-item <%= activeNav === 'debts' ? 'active' : '' %>" href="/debts"><svg class="icon"><use href="#i-hand-coins"></use></svg>借贷台账</a>
-        <a class="nav-item <%= activeNav === 'goals' ? 'active' : '' %>" href="/goals"><svg class="icon"><use href="#i-piggy-bank"></use></svg>储蓄目标</a>
-      </div>
-
-      <div class="nav-group">
-        <div class="nav-title">数据与分析</div>
-        <a class="nav-item <%= activeNav === 'reports' ? 'active' : '' %>" href="/reports"><svg class="icon"><use href="#i-chart-column"></use></svg>报表分析</a>
-        <a class="nav-item <%= activeNav === 'categories' ? 'active' : '' %>" href="/categories"><svg class="icon"><use href="#i-tag"></use></svg>分类管理</a>
-        <a class="nav-item <%= activeNav === 'tags' ? 'active' : '' %>" href="/tags"><svg class="icon"><use href="#i-tags"></use></svg>标签管理</a>
-        <% if (writable) { %><a class="nav-item <%= activeNav === 'import' ? 'active' : '' %>" href="/import"><svg class="icon"><use href="#i-download"></use></svg>账单导入</a><% } %>
-        <a class="nav-item <%= activeNav === 'export' ? 'active' : '' %>" href="/export"><svg class="icon"><use href="#i-upload"></use></svg>导出备份</a>
-      </div>
-
-      <div class="nav-group">
-        <div class="nav-title">协作与系统</div>
-        <a class="nav-item <%= activeNav === 'ledgers' ? 'active' : '' %>" href="/ledgers"><svg class="icon"><use href="#i-library"></use></svg>账本管理</a>
-        <a class="nav-item <%= activeNav === 'members' ? 'active' : '' %>" href="/members"><svg class="icon"><use href="#i-users-round"></use></svg>成员权限</a>
-        <a class="nav-item <%= activeNav === 'notifications' ? 'active' : '' %>" href="/notifications">
-          <svg class="icon"><use href="#i-bell"></use></svg>通知中心
-          <% if (unreadCount) { %><span class="count"><%= unreadCount %></span><% } %>
-        </a>
-        <a class="nav-item <%= activeNav === 'settings' ? 'active' : '' %>" href="/settings"><svg class="icon"><use href="#i-settings"></use></svg>设置</a>
-        <a class="nav-item <%= activeNav === 'about' ? 'active' : '' %>" href="/about"><svg class="icon"><use href="#i-info"></use></svg>关于</a>
-      </div>
-    </nav>
-
+    <% }); %>
+  </nav>
+  <p class="jump-empty" hidden>没有同名功能，可按回车搜索账单。</p>
+  <div class="jump-hint">↑ ↓ 选择功能　 Enter 打开　 Esc 关闭</div>
 </dialog>
-<div class="shell">
+<%- include('partials/rail', { pages, writable }) %>
+<div class="shell" data-page="<%= activeNav %>">
   <header class="topbar">
     <div class="mast">
-      <a class="brand" href="/"><img src="/static/mark.svg" alt="" width="36" height="36"><span><%= siteName %></span></a>
-      <nav class="main-links" aria-label="常用功能">
-        <% mainLinks.forEach(function(link){ %>
-          <a href="<%= link[1] %>" <%- activeNav === link[0] ? 'aria-current="page"' : '' %>><%= link[2] %></a>
-        <% }); %>
-      </nav>
+      <a class="brand" href="/"><img src="/static/kitty-mark.png" alt="" width="36" height="36"><span><%= siteName %></span></a>
+      <button class="btn btn-icon btn-ghost" id="railToggle" type="button" aria-controls="primaryRail" aria-label="收起侧栏" aria-expanded="true">
+        <svg class="icon"><use href="#i-menu"></use></svg>
+      </button>
       <button class="nav-burger" id="navBurger" type="button" aria-label="全部功能" aria-haspopup="dialog" aria-controls="sidebarNav">
-        <svg class="icon"><use href="#i-menu"></use></svg><span>更多</span>
+        <svg class="icon"><use href="#i-menu"></use></svg><span>全部功能</span>
       </button>
       <div class="mast-tools">
         <% if (ledgers && ledgers.length) { %>
@@ -89,25 +99,27 @@
           </select>
         </form>
         <% } %>
-        <a class="btn btn-icon btn-ghost" href="/search" title="搜索" aria-label="搜索"><svg class="icon"><use href="#i-search"></use></svg></a>
+        <button class="quick-find" type="button" data-jump aria-label="搜索功能或账单" aria-haspopup="dialog" aria-controls="sidebarNav">
+          <svg class="icon"><use href="#i-search"></use></svg><span>搜功能或账单</span><kbd>Ctrl K</kbd>
+        </button>
         <% if (writable) { %>
-          <button id="aiTopBtn" class="btn btn-icon btn-ghost" type="button" title="AI 记账助手" aria-label="AI 记账助手"><svg class="icon"><use href="#i-bot"></use></svg></button>
+          <button id="aiTopBtn" aria-controls="aiPanel" aria-expanded="false" class="btn btn-icon btn-ghost" type="button" title="AI 记账助手" aria-label="AI 记账助手"><svg class="icon"><use href="#i-sparkles"></use></svg><span>记账助手</span></button>
         <% } %>
         <a class="btn btn-icon btn-ghost bell-link" href="/notifications" title="通知中心" aria-label="通知中心"><svg class="icon"><use href="#i-bell"></use></svg><% if (unreadCount) { %><span><%= unreadCount %></span><% } %></a>
-        <a class="btn btn-icon theme-link btn-ghost" href="/theme/<%= (user && user.theme) === 'dark' ? 'light' : 'dark' %>" title="切换主题" aria-label="切换主题">
-          <% if ((user && user.theme) === 'dark') { %><svg class="icon"><use href="#i-sun"></use></svg><% } else { %><svg class="icon"><use href="#i-moon"></use></svg><% } %>
+        <a class="theme-link" role="switch" aria-checked="<%= user && user.theme === 'dark' ? 'true' : 'false' %>" href="/theme/<%= (user && user.theme) === 'dark' ? 'light' : 'dark' %>" title="切换明暗主题" aria-label="深色模式">
+          <span aria-hidden="true"><svg class="icon sm"><use href="#i-sun"></use></svg><svg class="icon sm"><use href="#i-moon"></use></svg></span>
         </a>
       <div class="user-menu" id="userMenu">
-        <button class="user-menu-btn" type="button" id="userMenuBtn" aria-haspopup="true">
+        <button class="user-menu-btn" type="button" id="userMenuBtn" aria-label="个人菜单" aria-controls="userMenuDrop" aria-expanded="false">
           <% if (helpers.avatarUrl(user)) { %>
-            <img id="userMenuAvatar" class="avatar avatar-img avatar-click" src="<%= helpers.avatarUrl(user) %>" alt="" title="点击更换头像">
+            <img class="avatar avatar-img" src="<%= helpers.avatarUrl(user) %>" alt="">
           <% } else { %>
-            <span id="userMenuAvatar" class="avatar avatar-click" style="background:<%= user ? user.avatar_color : '#155849' %>" title="点击更换头像"><%= helpers.initials(user ? user.display_name : '?') %></span>
+            <span class="avatar" style="background:<%= user ? user.avatar_color : '#155849' %>"><%= helpers.initials(user ? user.display_name : '?') %></span>
           <% } %>
           <span class="user-menu-name"><%= user ? user.display_name : '' %></span>
           <span class="caret"><svg class="icon sm"><use href="#i-chevron-down"></use></svg></span>
         </button>
-        <%# 全站通用：点头像直接换头像（不进设置页） %>
+
         <input type="file" id="userAvatarFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
         <div class="user-menu-drop hidden" id="userMenuDrop">
           <div class="user-menu-head">
@@ -121,6 +133,7 @@
               <div class="tiny muted">@<%= user ? user.username : '' %><%= isAdmin ? ' · 管理员' : '' %></div>
             </div>
           </div>
+          <button class="user-menu-item avatar-click" id="userMenuAvatar" type="button"><svg class="icon"><use href="#i-camera"></use></svg>更换头像</button>
           <a class="user-menu-item" href="/settings#account"><svg class="icon"><use href="#i-user-round"></use></svg>个人资料与头像</a>
           <a class="user-menu-item" href="/settings"><svg class="icon"><use href="#i-settings"></use></svg>设置</a>
           <form method="post" action="/logout">
@@ -139,10 +152,20 @@
           <h1><%= activeNav === 'home' && ledger ? '财务总览' : title %></h1>
           <% if (typeof sub !== 'undefined' && sub) { %><div class="sub"><%= sub %></div><% } %>
         </div>
+        <% if (activeNav === 'home' && typeof month !== 'undefined') { %>
+          <div class="home-period"><div class="month-switch">
+      <a href="/?month=<%= prevMonth %>" aria-label="上个月"><svg class="icon sm"><use href="#i-chevron-left"></use></svg></a>
+      <form action="/" method="get" class="month-jump">
+        <input type="month" aria-label="选择月份" name="month" value="<%= month %>" required onchange="if(this.value) this.form.requestSubmit()">
+      </form>
+      <a href="/?month=<%= helpers.addMonths(month,1) %>" aria-label="下个月"><svg class="icon sm"><use href="#i-chevron-right"></use></svg></a>
+      <% if (month !== today.slice(0,7)) { %><a class="back-month" href="/">回到本月</a><% } %>
+    </div></div>
+        <% } %>
         <% if (writable && activeNav !== 'new' && typeof mode === 'undefined') { %>
           <div class="heading-actions">
-            <% if (activeNav === 'home') { %><a class="btn capture-action" href="/ai"><svg class="icon"><use href="#i-camera"></use></svg>截图记账</a><% } %>
-            <a class="btn btn-primary entry-action" href="/transactions/new"><svg class="icon"><use href="#i-plus"></use></svg>记一笔</a>
+            <% if (['home','transactions','calendar'].includes(activeNav)) { %><a class="btn capture-action" href="/ai"><svg class="icon"><use href="#i-camera"></use></svg>截图记账</a><% } %>
+            <a class="btn btn-primary entry-action inline-entry" href="/transactions/new"><svg class="icon"><use href="#i-plus"></use></svg>记一笔</a>
           </div>
         <% } %>
       </div>
@@ -183,7 +206,7 @@
   <div id="aiThumbs" class="ai-thumbs hidden"></div>
   <footer class="ai-inputbar">
     <button id="aiAttach" class="ai-icon-btn" type="button" title="添加截图" aria-label="添加截图"><svg class="icon"><use href="#i-paperclip"></use></svg></button>
-    <textarea id="aiText" rows="1" placeholder="例如：午饭 35 元，打车 26.5"></textarea>
+    <textarea aria-label="记账消息" id="aiText" rows="1" placeholder="例如：午饭 35 元"></textarea>
     <button id="aiSend" class="ai-send" type="button" title="发送" aria-label="发送"><svg class="icon"><use href="#i-send"></use></svg></button>
     <input id="aiFile" type="file" accept="image/*" multiple hidden>
   </footer>
@@ -191,6 +214,7 @@
 <% } %>
 
 <script src="/static/js/app.js?v=<%= assetV.js %>" defer></script>
+<script src="/static/js/workspace.js?v=<%= assetV.workspaceJs %>" defer></script>
 <script src="/static/js/assistant.js?v=<%= assetV.assistant %>" defer></script>
 </body>
 </html>

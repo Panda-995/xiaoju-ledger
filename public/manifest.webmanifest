@@ -1,17 +1,17 @@
 {
-  "name": "家账簿 HomeLedger",
-  "short_name": "家账簿",
-  "description": "自托管的家庭记账系统，支持截图 AI 自动记账",
+  "name": "小橘记账",
+  "short_name": "小橘记账",
+  "description": "个人和家庭共用的自托管账本，记录开销、管理预算和订阅。",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f6f1",
-  "theme_color": "#155849",
+  "background_color": "#f8f6f0",
+  "theme_color": "#f8f6f0",
   "lang": "zh-CN",
   "icons": [
     {
-      "src": "/static/mark.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/static/kitty-mark.png",
+      "sizes": "320x320",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

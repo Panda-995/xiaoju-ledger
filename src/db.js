@@ -520,7 +520,7 @@ const INCOME_SEED = [
 /* ---------------------------------- 系统设置 -------------------------------- */
 
 const DEFAULT_SETTINGS = {
-  'site.name': '家账簿',
+  'site.name': '小橘记账',
   'site.currency': 'CNY',
   // 安全默认：注册默认关闭（NAS 局域网内任何能访问端口的人都可以自助注册并消耗
   // 管理员配置的 AI 额度）。需要开放时设 ALLOW_REGISTER=true 或在设置页勾选。
@@ -581,6 +581,11 @@ function seedSystemCategories() {
 }
 
 function seedSettings() {
+  // 只在首次升级时替换旧默认名。管理员此后主动改回旧名也应保留。
+  if (!getSetting('migration.xiaojuName')) tx(() => {
+    run("UPDATE settings SET value = ? WHERE key = 'site.name' AND value = ?", DEFAULT_SETTINGS['site.name'], '家账簿');
+    setSetting('migration.xiaojuName', '1');
+  });
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     if (get('SELECT key FROM settings WHERE key = ?', k) === undefined) setSetting(k, v);
   }
@@ -724,7 +729,7 @@ function init() {
 }
 
 module.exports = {
-  db, all, get, run, tx, prep,
+  get db() { return db; }, all, get, run, tx, prep,
   DATA_DIR, DB_FILE, nowStr, todayStr, B, N,
   tableColumns, ensureColumn, reopenDatabase,
   ACCOUNT_TYPES, ACCOUNT_TYPE_MAP,

@@ -49,7 +49,7 @@
                    var full = sign + helpers.fmtAmount(c[kind], out && c[kind] >= 100000 ? 0 : 2);
               %>
                 <span class="<%= out ? 'e' : 'i' %>" title="<%= sign + helpers.fmtAmount(c[kind]) %>">
-                  <span class="cal-full"><%= full %></span>
+                  <span class="cal-full"><%= full.length > 10 ? sign + shortAmount(c[kind]) : full %></span>
                   <span class="cal-short"><%= sign + shortAmount(c[kind]) %></span>
                 </span>
               <% }); %>
@@ -73,17 +73,18 @@
         <h2><%= helpers.relDate(selected) %></h2>
         <span class="muted small"><%= helpers.weekdayOf(selected) %></span>
       </div>
-      <% var daySum = selectedRows.reduce(function(acc, t){ if (t.is_expense) acc.expense += t.amount_base_cents; if (t.is_income) acc.income += t.amount_base_cents; return acc; }, { expense: 0, income: 0 }); %>
       <div class="row between mb12">
         <span class="small">支出 <b class="amount expense"><%= helpers.fmtAmount(daySum.expense) %></b></span>
         <span class="small">收入 <b class="amount income"><%= helpers.fmtAmount(daySum.income) %></b></span>
-        <a class="btn btn-sm btn-primary" href="/transactions/new?date=<%= selected %>">＋ 补记</a>
+        <% if (ledger && canWrite(ledger.role)) { %>
+          <a class="btn btn-sm btn-primary" href="/transactions/new?date=<%= selected %>">＋ 补记</a>
+        <% } %>
       </div>
       <% if (!selectedRows.length) { %>
         <div class="empty" style="padding:22px 8px"><span class="big">📭</span>这天还没有记录</div>
       <% } else { %>
         <% selectedRows.forEach(function(t){ %>
-          <div class="txn" style="padding:8px 2px">
+          <div class="txn" data-txn-id="<%= t.id %>" tabindex="0" title="点击查看详情">
             <div class="txn-ico" style="background:<%= t.category_color ? t.category_color + '18' : 'var(--card-2)' %>"><%= t.category_icon || t.type_icon %></div>
             <div class="txn-main">
               <div class="txn-title"><span><%= t.category_name || t.type_label %></span></div>
@@ -94,6 +95,9 @@
             </div>
           </div>
         <% }); %>
+        <% if (daySum.count > selectedRows.length) { %>
+          <a href="/transactions?from=<%= selected %>&to=<%= selected %>">查看当天全部 <%= daySum.count %> 笔</a>
+        <% } %>
       <% } %>
     </div>
 

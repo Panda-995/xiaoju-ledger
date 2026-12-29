@@ -1,5 +1,5 @@
 /* ============================================================
-   家账簿 HomeLedger — 前端增强脚本
+   小橘记账 — 前端增强脚本
    仅做「渐进增强」：页面在无 JS 时依然完整可用
    ============================================================ */
 (function () {
@@ -18,8 +18,11 @@
       box = document.createElement('div');
       box.id = 'toast-box';
       box.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;pointer-events:none';
+      box.setAttribute('role', 'status');
       document.body.appendChild(box);
     }
+    const host = $$('dialog[open]').pop() || document.body;
+    if (box.parentNode !== host) host.appendChild(box);
     const el = document.createElement('div');
     el.className = 'flash ' + (type || 'info');
     el.style.cssText = 'box-shadow:var(--shadow);margin:0;min-width:220px;max-width:90vw';
@@ -43,6 +46,78 @@
   /* 原生 select 保留在 DOM（隐藏）负责取值与提交；触发态由 .hl-select 渲染。
      桌面与触屏统一使用自定义样式（交互一致）；加 data-native 可强制跳过增强。 */
 
+  // 日期与下拉共用一个活动面板。DOM 隐藏、焦点与展开状态始终一起更新。
+  let picker = null;
+  function closePicker(restoreFocus = false) {
+    if (!picker) return;
+    const { wrap, menu, btn } = picker;
+    picker = null;
+    if (menu.hidePopover && menu.isConnected) menu.hidePopover();
+    wrap.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) btn.focus({ preventScroll: true });
+  }
+
+  function placePicker() {
+    if (!picker) return;
+    const { wrap, menu } = picker;
+    const rect = wrap.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop || 0;
+    const bottom = top + (viewport?.height || window.innerHeight);
+    const left = viewport?.offsetLeft || 0;
+    const width = viewport?.width || document.documentElement.clientWidth;
+    const upper = Math.max(top, $('.topbar')?.getBoundingClientRect().bottom || 0) + 6;
+    let lower = bottom - 8;
+    for (const el of $$('.mobile-nav, .entry-save, #bulk-bar')) {
+      if (el.offsetHeight && !el.contains(wrap)) lower = Math.min(lower, el.getBoundingClientRect().top - 6);
+    }
+    if (!rect.width || rect.bottom < top || rect.top > bottom) return closePicker();
+    // 空间不够时允许覆盖触发器，优先完整显示日历和底部操作。
+    const minY = lower - upper < 170 ? top + 6 : upper;
+    const maxY = lower - upper < 170 ? bottom - 6 : lower;
+    const w = Math.min(width - 16, menu.classList.contains('hl-date-menu') ? 282 : Math.max(rect.width, 230));
+    menu.style.width = w + 'px';
+    menu.style.maxHeight = Math.min(menu.classList.contains('hl-date-menu') ? 420 : 302, maxY - minY) + 'px';
+    const h = menu.offsetHeight;
+    const above = maxY - rect.bottom < h + 6 && rect.top - minY > maxY - rect.bottom;
+    const x = Math.max(left + 8, Math.min(rect.left, left + width - w - 8));
+    const y = Math.max(minY, Math.min(above ? rect.top - h - 6 : rect.bottom + 6, maxY - h));
+    menu.style.left = (menu.showPopover ? x : x - rect.left) + 'px';
+    menu.style.top = (menu.showPopover ? y : y - rect.top) + 'px';
+  }
+
+  function openPicker(wrap, menu, btn) {
+    closePicker();
+    picker = { wrap, menu, btn };
+    btn.setAttribute('aria-expanded', 'true');
+    wrap.classList.add('open');
+    if (menu.showPopover) {
+      menu.popover = 'manual';
+      menu.showPopover();
+    }
+    placePicker();
+  }
+
+  function dismissOutside(e) {
+    if (picker && !picker.wrap.contains(e.target)) closePicker();
+  }
+  document.addEventListener('click', dismissOutside, true);
+  document.addEventListener('focusin', dismissOutside);
+  document.addEventListener('keydown', e => {
+    if (picker && e.key === 'Escape') { e.preventDefault(); closePicker(true); }
+  });
+  let pendingPlace = false;
+  function schedulePlace() {
+    if (!picker || pendingPlace) return;
+    pendingPlace = true;
+    requestAnimationFrame(() => { pendingPlace = false; placePicker(); });
+  }
+  window.addEventListener('resize', schedulePlace);
+  window.addEventListener('scroll', schedulePlace, { passive: true });
+  window.visualViewport?.addEventListener('resize', schedulePlace);
+  window.visualViewport?.addEventListener('scroll', schedulePlace);
+
   function optionLabel(opt) {
     return (opt ? opt.textContent : '').replace(/\s+/g, ' ').trim();
   }
@@ -59,6 +134,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'hl-select-trigger';
+    if (sel.hasAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML =
@@ -69,7 +145,6 @@
     wrap.appendChild(btn);
     const labelEl = $('.hl-select-label', btn);
 
-    let open = false;
     // 菜单容器懒创建：未展开时不渲染空壳；关闭后由 CSS（.hl-select-menu 默认 display:none）隐藏
     let menu = null;
     function ensureMenu() {
@@ -141,38 +216,17 @@
       if (empty) menu.innerHTML = '<div class="hl-select-empty">暂无可选项</div>';
     }
 
-    function place() {
-      menu.classList.remove('up');
-      menu.classList.remove('right');
-      const r = wrap.getBoundingClientRect();
-      if (window.innerHeight - r.bottom < Math.min(320, menu.scrollHeight + 12) && r.top > menu.scrollHeight + 12) {
-        menu.classList.add('up');
-      }
-      // 菜单最小 210px：容器右缘贴近视口时改右对齐，避免横向溢出
-      if (r.left + 210 > window.innerWidth - 8) menu.classList.add('right');
-    }
-
     function toggle(force) {
-      const want = force === undefined ? !open : force;
-      if (want === open || btn.disabled) return;
-      open = want;
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) {
-        $$('body .hl-select.open').forEach((w) => {
-          if (w !== wrap) {
-            w.classList.remove('open');
-            const b = $('.hl-select-trigger', w);
-            if (b) b.setAttribute('aria-expanded', 'false');
-          }
-        });
-        ensureMenu();
-        buildMenu();
-        wrap.classList.add('open');
-        place();
-        const cur = $('.hl-select-opt.selected', menu) || $('.hl-select-opt', menu);
-        if (cur) cur.focus();
-      } else {
-        wrap.classList.remove('open');
+      if (btn.disabled) return;
+      const wantOpen = force ?? (picker?.wrap !== wrap);
+      if (!wantOpen) return closePicker();
+      ensureMenu();
+      buildMenu();
+      openPicker(wrap, menu, btn);
+      const cur = $('.hl-select-opt.selected:enabled', menu) || $('.hl-select-opt:enabled', menu);
+      if (cur) {
+        cur.focus({ preventScroll: true });
+        menu.scrollTop = Math.max(0, cur.offsetTop - menu.clientHeight / 2);
       }
     }
 
@@ -190,33 +244,13 @@
       else if (e.key === 'Tab') { toggle(false); }
     }
 
-    // 触发器获得焦点时按 Esc 也能收回（键盘用户的第二收回路）
     btn.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && open) { e.preventDefault(); toggle(false); return; }
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); toggle(true); }
     });
     btn.addEventListener('click', () => toggle());
-    // 外部点击关闭 / 窗口缩放重定位：用单例委托（注册一次），避免每个实例往 document/window
-    // 挂常驻监听——AI 页反复识别会不断新建实例，逐实例监听只增不减（内存泄漏）
-    wrap._hlPlace = place;
-    if (!document._hlSelectDelegated) {
-      document._hlSelectDelegated = true;
-      document.addEventListener('click', (e) => {
-        $$('.hl-select.open').forEach((w) => {
-          if (!w.contains(e.target)) {
-            w.classList.remove('open');
-            const b = $('.hl-select-trigger', w);
-            if (b) b.setAttribute('aria-expanded', 'false');
-          }
-        });
-      });
-      window.addEventListener('resize', () => {
-        $$('.hl-select.open').forEach((w) => { if (w._hlPlace) w._hlPlace(); });
-      });
-    }
     sel.addEventListener('change', renderLabel);
     // 外部脚本改 innerHTML / value 后调用 sel._hlRefresh() 同步触发态
-    sel._hlRefresh = () => { renderLabel(); if (open) buildMenu(); };
+    sel._hlRefresh = () => { renderLabel(); if (picker?.wrap === wrap) buildMenu(); };
 
     renderLabel();
   }
@@ -227,31 +261,43 @@
   window.hlEnhanceSelects = enhanceSelects;
 
   /* ------------------------------ 确认弹窗 ------------------------------ */
+  // 浏览器负责嵌套弹窗的焦点和 Esc，每次只退出最上层。
+  function createDialog(label, onClose) {
+    const mask = document.createElement('dialog');
+    mask.className = 'modal-mask';
+    mask.setAttribute('aria-label', label);
+    mask.addEventListener('close', () => {
+      mask.remove();
+      if (onClose) onClose(mask.returnValue);
+    }, { once: true });
+    document.body.appendChild(mask);
+    return mask;
+  }
+
   function hlConfirm(message, opts) {
     opts = opts || {};
     return new Promise((resolve) => {
-      const mask = document.createElement('div');
-      mask.className = 'modal-mask';
       const danger = !!opts.danger;
+      const title = opts.title || (danger ? '危险操作' : '请确认');
+      const mask = createDialog(title, value => resolve(value === 'ok'));
+      mask.setAttribute('role', 'alertdialog');
       mask.innerHTML =
-        '<div class="modal' + (danger ? ' danger' : '') + '" role="alertdialog" aria-modal="true">' +
-          '<div class="modal-title"><svg class="icon"><use href="#' + (danger ? 'i-triangle-alert' : 'i-circle-alert') + '"></use></svg>' + esc(opts.title || (danger ? '危险操作' : '请确认')) + '</div>' +
+        '<div class="modal' + (danger ? ' danger' : '') + '">' +
+          '<div class="modal-title"><svg class="icon"><use href="#' + (danger ? 'i-triangle-alert' : 'i-circle-alert') + '"></use></svg>' + esc(title) + '</div>' +
           '<div class="modal-body">' + esc(message) + '</div>' +
           '<div class="modal-actions">' +
             '<button type="button" class="btn btn-ghost" data-act="cancel">' + esc(opts.cancelText || '取消') + '</button>' +
             '<button type="button" class="btn ' + (danger ? 'btn-danger' : 'btn-primary') + '" data-act="ok">' + esc(opts.okText || '确定') + '</button>' +
           '</div>' +
         '</div>';
-      document.body.appendChild(mask);
-      const done = (val) => { mask.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
-      const onKey = (e) => { if (e.key === 'Escape') done(false); };
+      const done = (val) => mask.close(val ? 'ok' : 'cancel');
       mask.addEventListener('click', (e) => {
         if (e.target === mask) return done(false);
         const act = e.target.closest && e.target.closest('[data-act]');
         if (act) done(act.dataset.act === 'ok');
       });
-      document.addEventListener('keydown', onKey);
-      ($('[data-act="' + (danger ? 'cancel' : 'ok') + '"]', mask) || {}).focus && $('[data-act="' + (danger ? 'cancel' : 'ok') + '"]', mask).focus();
+      $('[data-act="' + (danger ? 'cancel' : 'ok') + '"]', mask).autofocus = true;
+      mask.showModal();
     });
   }
   window.hlConfirm = hlConfirm;
@@ -278,6 +324,41 @@
     const more = $('#extraTrigger');
     const extra = $('#extraTypes');
     const categoryLabel = $('#cat-hint');
+    const catSearch = $('#catSearch');
+    // 沿用同一组分类按钮，避免搜索结果和表单实际提交的分类不一致。
+    function filterCats(section, value) {
+      const query = value.trim().toLowerCase();
+      const parent = $('.cat-parent[aria-pressed=true]', section);
+      section.classList.toggle('finding', !!query);
+      let matches = 0;
+      for (const group of $$('.cat-group', section)) {
+        const items = $$('.cat-item', group);
+        for (const item of items) item.hidden = !item.dataset.path.toLowerCase().includes(query);
+        group.hidden = query ? items.every(item => item.hidden) : parent?.dataset.target !== group.id;
+        if (!group.hidden) matches++;
+      }
+      $('#catEmpty').hidden = !query || !!matches;
+    }
+    function clearCatSearch() {
+      if (!catSearch.value) return;
+      catSearch.value = '';
+      filterCats($('.cat-section:not(.hidden)', form), '');
+    }
+    catSearch.addEventListener('input', () => filterCats($('.cat-section:not(.hidden)', form), catSearch.value));
+    catSearch.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearCatSearch();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (catSearch.value.trim()) {
+          const first = $('.cat-section.finding .cat-item:not([hidden])', form);
+          first?.click();
+          first?.focus();
+        }
+      }
+    });
     const types = $$('[data-type]', form);
     const accountLabels = {
       expense: '支付账户', income: '收款账户', transfer: '从账户', lend: '从哪个账户借出',
@@ -292,6 +373,7 @@
     more.addEventListener('click', () => toggleExtra(extra.hidden));
     function applyType(type) {
       const changed = typeInput.value !== type;
+      if (changed) clearCatSearch();
       typeInput.value = type;
       const selected = types.find(button => button.dataset.type === type);
       types.forEach(button => {
@@ -335,12 +417,31 @@
         rail.scrollTop = current.offsetTop - rail.offsetTop;
         rail.scrollLeft = current.offsetLeft - rail.offsetLeft;
       }
-      parents.forEach(button => button.addEventListener('click', () => showGroup(button.dataset.target)));
+      parents.forEach(button => button.addEventListener('click', e => {
+        showGroup(button.dataset.target);
+        const rail = button.parentElement;
+        if (rail.scrollWidth <= rail.clientWidth) return;
+        const delta = button.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+        const motion = e.detail && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        rail.scrollBy({ left: delta + (button.offsetWidth - rail.clientWidth) / 2, behavior: motion ? 'smooth' : 'instant' });
+      }));
       $$('.cat-item', section).forEach(item => item.addEventListener('click', event => {
         event.preventDefault();
         category.value = item.dataset.id;
-        $$('.cat-item', section).forEach(other => other.classList.toggle('selected', other === item));
+        $$('.cat-item', section).forEach(other => {
+          other.classList.toggle('selected', other === item);
+          other.setAttribute('aria-pressed', String(other === item));
+        });
         categoryLabel.textContent = item.dataset.path;
+        if (catSearch.value) {
+          showGroup(item.closest('.cat-group').id);
+          clearCatSearch();
+          const current = $('.cat-parent[aria-pressed=true]', section);
+          const tabs = current.parentElement;
+          tabs.scrollTop = current.offsetTop - tabs.offsetTop;
+          tabs.scrollLeft = current.offsetLeft - tabs.offsetLeft;
+          item.scrollIntoView({ block: 'nearest' });
+        }
       }));
     });
 
@@ -386,13 +487,20 @@
     const amt = $('#f-amount');
     if (amt) {
       amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^\d.]/g, ''); });
-      if (!amt.value) setTimeout(() => amt.focus(), 120);
+      if (!amt.value && document.activeElement === document.body && matchMedia('(pointer: fine)').matches) {
+        amt.focus({ preventScroll: true });
+      }
     }
 
+    // 从浏览器的返回缓存恢复表单时，解除先前的提交锁。
+    const submit = $('#submit-btn');
+    const submitLabel = submit?.textContent;
+    window.addEventListener('pageshow', e => {
+      if (e.persisted && submit) { submit.disabled = false; submit.textContent = submitLabel; }
+    });
     // 提交防重复
     form.addEventListener('submit', () => {
-      const btn = $('#submit-btn');
-      if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+      if (submit) { submit.disabled = true; submit.textContent = '保存中…'; }
     });
   }
 
@@ -824,13 +932,32 @@
   }
 
   /* ============================ 批量选择 ============================ */
-  // 单笔删除后也要刷新批量条状态，通过闭包里的 refreshBulk 互通
-  let refreshBulk = null;
   function initBulk() {
     const master = $('#bulk-all');
     const boxes = $$('.bulk-item');
     if (!master || !boxes.length) return;
     const bar = $('#bulk-bar');
+    $('[name="tag"]', bar).addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        $('button[value="tag"]', bar).click();
+      }
+    });
+    const toggle = $('#bulk-toggle');
+    function expand(value) {
+      toggle.setAttribute('aria-expanded', String(value));
+    }
+    toggle.addEventListener('click', () => expand(toggle.getAttribute('aria-expanded') !== 'true'));
+    bar.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !picker && toggle.offsetWidth) {
+        expand(false);
+        toggle.focus();
+      }
+    });
+    $('#bulk-cancel').addEventListener('click', () => {
+      master.checked = false;
+      master.dispatchEvent(new Event('change'));
+    });
     master.addEventListener('change', () => {
       boxes.forEach((b) => { b.checked = master.checked; });
       update();
@@ -850,13 +977,21 @@
       const n = liveBoxes.filter((b) => b.checked).length;
       if (bar) {
         bar.classList.toggle('hidden', n === 0);
+        if (!n) expand(false);
         const cnt = $('#bulk-count');
         if (cnt) cnt.textContent = n;
       }
+      $$('.bulk-all-day').forEach(dayBox => {
+        const day = dayBox.closest('.txn-day');
+        const count = $$('.bulk-item', day).length;
+        const checked = $$('.bulk-item:checked', day).length;
+        dayBox.checked = count > 0 && count === checked;
+        dayBox.indeterminate = checked > 0 && checked < count;
+      });
       master.indeterminate = n > 0 && n < liveBoxes.length;
       master.checked = n === liveBoxes.length && n > 0;
     }
-    refreshBulk = update;
+    update();
   }
 
   /* ============================ 确认危险操作 ============================ */
@@ -865,7 +1000,9 @@
       f.addEventListener('submit', (e) => {
         if (f._confirmPass) { f._confirmPass = false; return; }
         e.preventDefault();
-        const msg = f.dataset.confirm || '确定执行该操作？';
+        const bulk = f.id === 'bulk-form' && e.submitter;
+        const msg = bulk ? '确认对选中的 ' + $('#bulk-count').textContent + ' 笔账单执行「' +
+          e.submitter.textContent.trim().replace(/^应用$/, '更改分类') + '」？' : f.dataset.confirm || '确定执行该操作？';
         const danger = /删除|清空|吊销|重置|⚠️|覆盖/.test(msg);
         hlConfirm(msg, { danger }).then((ok) => {
           if (!ok) return;
@@ -921,28 +1058,67 @@
 
   /** 大图查看（列表附件与详情弹窗共用） */
   function openZoom(src) {
-    const mask = document.createElement('div');
-    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:300;display:grid;place-items:center;cursor:zoom-out;padding:20px';
+    const mask = createDialog('附件大图');
+    mask.classList.add('zoom-mask');
     const big = document.createElement('img');
     big.src = src;
     big.style.cssText = 'max-width:96vw;max-height:92vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)';
     mask.appendChild(big);
-    mask.addEventListener('click', () => mask.remove());
-    document.body.appendChild(mask);
+    mask.addEventListener('click', () => mask.close());
+    mask.showModal();
   }
 
   /* ============================ 交易详情弹窗（点列表行） ============================ */
   const TXN_SOURCE_LABEL = { manual: '手动', ai_screenshot: 'AI 截图', ai_text: 'AI 文本', import: '导入', recurring: '周期账单', subscription: '订阅' };
   const fmtCents = (c) => (Number(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  function showTxnDetail(id) {
-    fetch('/transactions/' + id + '/json', { headers: { Accept: 'application/json' } })
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data.ok) return toast(data.error || '加载失败', 'error');
+  function showTxnDetail(origin) {
+    if ($('dialog[open]')) return;
+    // 只沿着当前列表已显示的行翻看，保持原筛选与页码。
+    const list = origin.closest('.txn-day')?.parentElement || document;
+    const rows = $$('.txn[data-txn-id]', list).filter(row => row.getClientRects().length);
+    let index = rows.indexOf(origin);
+    if (index < 0) return;
+    const mask = createDialog('账单详情');
+    mask.innerHTML =
+      '<div class="modal txn-detail">' +
+        '<div class="detail-bar">' +
+          '<div class="detail-pager" ' + (rows.length === 1 ? 'hidden' : '') + '>' +
+            '<button type="button" data-act="prev" aria-label="上一笔" title="上一笔 ←"><svg class="icon"><use href="#i-chevron-left"></use></svg></button>' +
+            '<span class="detail-pos"></span>' +
+            '<button type="button" data-act="next" aria-label="下一笔" title="下一笔 →"><svg class="icon"><use href="#i-chevron-right"></use></svg></button>' +
+          '</div>' +
+          '<button type="button" data-act="close" aria-label="关闭详情" title="关闭详情" autofocus><svg class="icon"><use href="#i-x"></use></svg></button>' +
+        '</div>' +
+        '<div class="detail-focus" aria-live="polite"></div>' +
+        '<div class="modal-body"></div>' +
+        '<div class="modal-actions" hidden></div>' +
+      '</div>';
+    const prev = $('[data-act=prev]', mask);
+    const next = $('[data-act=next]', mask);
+    const heading = $('.detail-focus', mask);
+    const body = $('.modal-body', mask);
+    const actions = $('.modal-actions', mask);
+    const lifetime = new AbortController();
+    mask.addEventListener('close', () => lifetime.abort(), { once: true });
+    mask.showModal();
+
+    async function load(target) {
+      const row = rows[target];
+      if (!row || mask.hasAttribute('aria-busy')) return;
+      const id = row.dataset.txnId;
+      mask.setAttribute('aria-busy', 'true');
+      if (!heading.textContent) heading.textContent = '正在加载账单…';
+      try {
+        const response = await fetch('/transactions/' + id + '/json', {
+          headers: { Accept: 'application/json' }, signal: lifetime.signal
+        });
+        const data = await response.json();
+        if (!mask.open) return;
+        if (!data.ok || String(data.txn?.id) !== id) throw new Error('加载失败');
         const t = data.txn;
-        const rows = [];
-        const kv = (k, v) => rows.push('<div class="kv"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>');
+        const fields = [];
+        const kv = (k, v) => fields.push('<div class="kv"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>');
         kv('日期', esc(t.txn_date) + ' · ' + esc(t.type_label));
         if (t.type !== 'transfer') kv('分类', esc(t.category_path || '—'));
         kv('账户', (t.type === 'transfer' || t.type === 'invest_buy' || t.type === 'invest_sell')
@@ -961,51 +1137,55 @@
         const signCls = t.type === 'adjust' ? 'neutral' : (t.is_income ? 'income' : (t.is_expense ? 'expense' : 'neutral'));
         const sign = t.type === 'adjust' ? '' : (t.is_income ? '+' : (t.is_expense ? '−' : ''));
         const atts = (data.attachments || []).map((a) =>
-          '<figure><img data-zoom src="' + a.url + '" alt="' + esc(a.file_name) + '" loading="lazy"></figure>'
+          '<figure><img data-zoom src="' + esc(a.url) + '" alt="' + esc(a.file_name) + '" loading="lazy"></figure>'
         ).join('');
 
-        // 写权限：与列表行的操作按钮同源（只读成员行内没有编辑/删除钮）
-        const canWrite = !!document.querySelector('[data-del-txn="' + t.id + '"]');
-        const mask = document.createElement('div');
-        mask.className = 'modal-mask';
-        mask.innerHTML =
-          '<div class="modal txn-detail" role="dialog" aria-modal="true">' +
-            '<div class="modal-title">' + (t.category_icon || t.type_icon) + ' ' + esc(t.type === 'transfer' ? '转账' : (t.category_name || t.type_label)) + '</div>' +
-            '<div class="txn-detail-amt amount ' + signCls + '">' + sign + fmtCents(t.amount_cents) + (t.currency !== 'CNY' ? ' <span class="tiny muted">' + esc(t.currency) + '</span>' : '') + '</div>' +
-            '<div class="modal-body">' + rows.join('') +
-              (atts ? '<div class="txn-detail-att tiny muted">附件（点击放大）</div><div class="gallery txn-detail-gallery">' + atts + '</div>' : '') +
-            '</div>' +
-            '<div class="modal-actions">' +
-              '<button type="button" class="btn btn-ghost" data-act="close">关闭</button>' +
-              (canWrite ? '<button type="button" class="btn btn-ghost" style="color:var(--expense)" data-act="del">删除</button>' : '') +
-              (canWrite ? '<a class="btn btn-primary" href="/transactions/' + t.id + '/edit">编辑</a>' : '') +
-            '</div>' +
-          '</div>';
-        document.body.appendChild(mask);
-        const close = () => mask.remove();
-        mask.addEventListener('click', async (e) => {
-          if (e.target === mask) return close();
-          const img = e.target.closest('[data-zoom]');
-          if (img) return openZoom(img.currentSrc || img.src);
-          const act = e.target.closest('[data-act]');
-          if (!act) return;
-          if (act.dataset.act === 'close') return close();
-          if (act.dataset.act === 'del') {
-            if (!(await hlConfirm('删除这笔记录？', { danger: true, okText: '删除' }))) return;
-            const res = await postJson('/transactions/' + t.id + '/delete', { _json: '1' });
-            if (res.ok) {
-              const row = document.querySelector('.txn[data-txn-id="' + t.id + '"]');
-              if (row) row.remove();
-              close();
-              toast('已删除', 'success');
-            } else toast('删除失败', 'error');
-          }
-        });
-        document.addEventListener('keydown', function onKey(e) {
-          if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); }
-        });
-      })
-      .catch(() => toast('加载失败', 'error'));
+
+        const canWrite = !!$('[data-del-txn]', row);
+        actions.hidden = !canWrite;
+        actions.innerHTML = canWrite ?
+          '<button type="button" class="btn btn-ghost" style="color:var(--expense)" data-act="del">删除</button>' +
+          '<a class="btn btn-primary" data-act="edit" href="/transactions/' + id + '/edit">编辑</a>' : '';
+        heading.innerHTML =
+          '<div class="modal-title">' + esc(t.category_icon || t.type_icon) + ' ' + esc(t.type === 'transfer' ? '转账' : (t.category_name || t.type_label)) + '</div>' +
+          '<div class="txn-detail-amt amount ' + signCls + '">' + sign + fmtCents(t.amount_cents) + (t.currency !== 'CNY' ? ' <span class="tiny muted">' + esc(t.currency) + '</span>' : '') + '</div>';
+        body.innerHTML = fields.join('') + (atts ? '<div class="txn-detail-att tiny muted">附件（点击放大）</div><div class="gallery txn-detail-gallery">' + atts + '</div>' : '');
+        body.scrollTop = 0;
+        if (target !== index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const start = { transform: 'translateX(' + (target > index ? 12 : -12) + 'px)', opacity: .35 };
+          for (const node of [heading, body]) node.animate([start, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' });
+        }
+        index = target;
+        $('.detail-pos', mask).textContent = (index + 1) + ' / ' + rows.length;
+        prev.disabled = index === 0;
+        next.disabled = index === rows.length - 1;
+        if (document.activeElement === document.body) $('[data-act=close]', mask).focus();
+      } catch {
+        if (mask.open) {
+          if (!body.childElementCount) mask.close();
+          toast('账单加载失败，请重试', 'error');
+        }
+      } finally {
+        mask.removeAttribute('aria-busy');
+      }
+    }
+    mask.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      load(index + (e.key === 'ArrowLeft' ? -1 : 1));
+    });
+    mask.addEventListener('click', async e => {
+      const action = e.target.closest('[data-act]')?.dataset.act;
+      if (e.target === mask || action === 'close') return mask.close();
+      if (mask.hasAttribute('aria-busy')) { e.preventDefault(); return; }
+      const img = e.target.closest('[data-zoom]');
+      if (img) return openZoom(img.currentSrc || img.src);
+      if (action === 'prev') return load(index - 1);
+      if (action === 'next') return load(index + 1);
+      if (action === 'del' && !actions.hidden) await deleteTxn(rows[index].dataset.txnId);
+    });
+    load(index);
   }
 
   function initTxnDetail() {
@@ -1013,23 +1193,38 @@
     document.addEventListener('click', (e) => {
       if (e.target.closest('a, button, input, select, textarea, label')) return;
       const row = e.target.closest('.txn[data-txn-id]');
-      if (row) showTxnDetail(row.dataset.txnId);
+      if (row) {
+        row.focus({ preventScroll: true });
+        showTxnDetail(row);
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.txn[data-txn-id]')) {
+        e.preventDefault();
+        if (!e.repeat) showTxnDetail(e.target);
+      }
     });
   }
 
   /* ============================ 列表页快捷操作 ============================ */
+  async function deleteTxn(id) {
+    if (!(await hlConfirm('删除这笔记录？', { danger: true, okText: '删除' }))) return;
+    try {
+      const res = await postJson('/transactions/' + id + '/delete', { _json: '1' });
+      if (res.ok) {
+        // 账本余额、分类占比、分页与当日小计均由服务端计算，不能只移除当前行。
+        window.location.reload();
+        return;
+      }
+      toast(res.error || '删除失败', 'error');
+    } catch { toast('未能确认删除结果，请刷新后核对', 'error'); }
+  }
+
   function initListActions() {
     $$('[data-del-txn]').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         e.preventDefault();
-        if (!(await hlConfirm('删除这笔记录？', { danger: true, okText: '删除' }))) return;
-        const res = await postJson('/transactions/' + btn.dataset.delTxn + '/delete', { _json: '1' });
-        if (res.ok) {
-          const row = btn.closest('.txn');
-          if (row) row.remove();
-          if (refreshBulk) refreshBulk();
-          toast('已删除', 'success');
-        } else toast('删除失败', 'error');
+        await deleteTxn(btn.dataset.delTxn);
       });
     });
   }
@@ -1076,13 +1271,13 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'hl-date-trigger';
+    if (input.hasAttribute('aria-label')) btn.setAttribute('aria-label', input.getAttribute('aria-label'));
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML = '<svg class="icon sm"><use href="#i-calendar-days"></use></svg><span class="hl-date-label"></span>';
     wrap.appendChild(btn);
     const labelEl = $('.hl-date-label', btn);
 
-    let open = false;
     let menu = null;
     let vy = 0, vm = 0; // 面板正在浏览的年/月
     // 视图状态：days=日格子（默认）；months=月格子（月输入框为终选 / 日输入框为中转）；years=年份直达
@@ -1095,7 +1290,8 @@
     const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 
     function renderLabel() {
-      labelEl.textContent = input.value || '选择日期';
+      labelEl.textContent = input.type === 'month' && input.closest('.month-jump') && input.value
+        ? input.value.replace('-', ' 年 ') + ' 月' : input.value || '选择日期';
       labelEl.classList.toggle('ph', !input.value);
     }
 
@@ -1104,6 +1300,7 @@
       menu = document.createElement('div');
       menu.className = 'hl-date-menu';
       menu.setAttribute('role', 'dialog');
+      menu.setAttribute('aria-label', input.type === 'month' ? '选择月份' : '选择日期');
       // 面板内点击：选日期 / 翻月 / 今天 / 清除（menu 懒创建，监听必须在这里挂）
       menu.addEventListener('click', (e) => {
         const goyears = e.target.closest('[data-goyears]');
@@ -1159,6 +1356,7 @@
     }
 
     function renderPanel() {
+      if (picker?.wrap === wrap) schedulePlace();
       const isMonth = input.type === 'month';
       const sel = input.value;
       const nowD = new Date();
@@ -1239,44 +1437,20 @@
         '</div>';
     }
 
-    function place() {
-      menu.classList.remove('up', 'right');
-      const r = wrap.getBoundingClientRect();
-      if (window.innerHeight - r.bottom < 340 && r.top > 340) menu.classList.add('up');
-      if (r.left + 280 > window.innerWidth - 8) menu.classList.add('right');
-    }
-
     function toggle(force) {
-      // 外部点击由 document 委托关闭（不经本闭包），开合状态以 DOM class 为准，
-      // 否则委托关过一次后再点触发钮会出现"第一次点击没反应"
-      const cur = wrap.classList.contains('open');
-      const want = force === undefined ? !cur : force;
-      if (want === cur) return;
-      open = want;
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) {
-        $$('.hl-date.open').forEach((w) => {
-          if (w !== wrap) {
-            w.classList.remove('open');
-            const b = $('.hl-date-trigger', w);
-            if (b) b.setAttribute('aria-expanded', 'false');
-          }
-        });
-        view = input.type === 'month' ? 'months' : 'days';
-        const mv = String(input.value || '');
-        if (input.type === 'month' && /^\d{4}-\d{2}$/.test(mv)) {
-          vy = Number(mv.slice(0, 4)); vm = Number(mv.slice(5, 7));
-        } else {
-          const base = parse(input.value) || today();
-          vy = base.getFullYear(); vm = base.getMonth() + 1;
-        }
-        ensureMenu();
-        renderPanel();
-        wrap.classList.add('open');
-        place();
+      const wantOpen = force ?? (picker?.wrap !== wrap);
+      if (!wantOpen) return closePicker();
+      view = input.type === 'month' ? 'months' : 'days';
+      const mv = String(input.value || '');
+      if (input.type === 'month' && /^\d{4}-\d{2}$/.test(mv)) {
+        vy = Number(mv.slice(0, 4)); vm = Number(mv.slice(5, 7));
       } else {
-        wrap.classList.remove('open');
+        const base = parse(input.value) || today();
+        vy = base.getFullYear(); vm = base.getMonth() + 1;
       }
+      ensureMenu();
+      renderPanel();
+      openPicker(wrap, menu, btn);
     }
 
     function pick(dateStr) {
@@ -1288,22 +1462,6 @@
     }
 
     btn.addEventListener('click', () => toggle());
-    btn.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { e.preventDefault(); toggle(false); } });
-
-    // 外部点击关闭（独立委托单例，避免逐实例挂监听）
-    if (!document._hlDateDelegated) {
-      document._hlDateDelegated = true;
-      document.addEventListener('click', (e) => {
-        $$('.hl-date.open').forEach((w) => {
-          if (!w.contains(e.target)) {
-            w.classList.remove('open');
-            const b = $('.hl-date-trigger', w);
-            if (b) b.setAttribute('aria-expanded', 'false');
-          }
-        });
-      });
-    }
-
     renderLabel();
   }
 
@@ -1311,10 +1469,7 @@
   function initSwitchers() {
     const balances = $('.balances');
     if (balances) {
-      document.addEventListener('click', e => {
-        if (!balances.contains(e.target) && window.matchMedia('(min-width: 821px)').matches) balances.open = false;
-      });
-      document.addEventListener('keydown', e => {
+      balances.addEventListener('keydown', e => {
         if (e.key === 'Escape' && balances.open) {
           balances.open = false;
           $('summary', balances).focus();
@@ -1336,8 +1491,14 @@
           $$('.report-presets a').forEach(link => { link.hash = hash; });
         }
       }
-      buttons.forEach(button => button.addEventListener('click', () => {
+      buttons.forEach(button => button.addEventListener('click', e => {
+        const switching = button.getAttribute('aria-pressed') !== 'true';
         activate(button);
+        if (switching && e.detail && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const panel = document.getElementById(button.getAttribute('aria-controls'));
+          panel.animate?.([{ opacity: .7, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }],
+            { duration: 150, easing: 'ease-out' });
+        }
         if (report) history.replaceState(null, '', '#' + button.getAttribute('aria-controls'));
       }));
       if (report) {
@@ -1350,9 +1511,61 @@
   function initSidebar() {
     const menu = $('#sidebarNav');
     if (!menu) return;
-    $('#navBurger').addEventListener('click', () => {
+    const input = $('#jumpText');
+    const links = $$('.nav-item', menu);
+    const aliases = { ai: 'ai 拍照 截图 识别', transactions: '流水 明细 交易', home: '首页 概览', reports: '统计 图表', about: '版本 日志 更新', import: '微信 支付宝', export: '备份 恢复' };
+    function filter() {
+      const q = input.value.trim().toLowerCase();
+      let count = 0;
+      links.forEach(link => {
+        link.hidden = !(link.textContent + ' ' + (aliases[link.dataset.key] || '')).toLowerCase().includes(q);
+        if (!link.hidden) count++;
+      });
+      $$('.nav-group', menu).forEach(group => { group.hidden = !$('.nav-item:not([hidden])', group); });
+      $('#jumpBills').hidden = !q;
+      $('.jump-empty', menu).hidden = count > 0;
+      menu.classList.toggle('searching', !!q);
+    }
+    function open(e) {
+      input.value = '';
+      filter();
+      const browsing = e.currentTarget.id === 'navBurger' && matchMedia('(pointer: coarse)').matches;
+      input.autofocus = !browsing;
       menu.showModal();
+      menu.scrollTop = 0;
       document.body.classList.add('nav-open');
+      if (browsing) $('#navDrawerClose').focus(); else input.focus();
+    }
+    $$('#navBurger, [data-jump]').forEach(btn => btn.addEventListener('click', open));
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const first = links.find(link => !link.hidden);
+      if (first || !input.value.trim()) {
+        e.preventDefault();
+        first?.click();
+      }
+    });
+    menu.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        menu.close();
+        return;
+      }
+      if (!['ArrowDown','ArrowUp'].includes(e.key)) return;
+      const choices = [input, ...links.filter(link => !link.hidden)];
+      const i = choices.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      choices[(i + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length].focus();
+    });
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || e.isComposing || e.altKey || e.repeat) return;
+      if ($('dialog[open]') && !menu.open) return;
+      e.preventDefault();
+      closePicker();
+      if (menu.open) menu.close(); else open(e);
     });
     $('#navDrawerClose').addEventListener('click', () => menu.close());
     menu.addEventListener('close', () => document.body.classList.remove('nav-open'));
@@ -1367,15 +1580,61 @@
     const btn = $('#userMenuBtn');
     const drop = $('#userMenuDrop');
     if (!btn || !drop) return;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      drop.classList.toggle('hidden');
+    const setOpen = (open) => {
+      drop.classList.toggle('hidden', !open);
+      btn.setAttribute('aria-expanded', String(open));
+    };
+    btn.addEventListener('click', () => setOpen(drop.classList.contains('hidden')));
+    const outside = e => {
+      if (!drop.classList.contains('hidden') && !btn.contains(e.target) && !drop.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('click', outside);
+    document.addEventListener('focusin', outside);
+    $('#userMenu').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !drop.classList.contains('hidden')) {
+        setOpen(false);
+        btn.focus();
+      }
     });
-    document.addEventListener('click', (e) => {
-      if (!drop.classList.contains('hidden') && !drop.contains(e.target)) drop.classList.add('hidden');
+  }
+
+  // 立即显示新主题，串行保存最终选择，避免刷新页面丢失未提交的记账内容。
+  function initTheme() {
+    const link = $('.theme-link');
+    if (!link) return;
+    const root = document.documentElement;
+    let saved = root.dataset.theme;
+    let saving = false;
+    function display(mode) {
+      const dark = mode === 'dark';
+      root.dataset.theme = mode;
+      link.href = dark ? '/theme/light' : '/theme/dark';
+      link.setAttribute('aria-checked', String(dark));
+      $('meta[name="theme-color"]').content = dark ? '#1c1e26' : '#f8f6f0';
+    }
+    async function save() {
+      if (saving) return;
+      saving = true;
+      try {
+        while (saved !== root.dataset.theme) {
+          const mode = root.dataset.theme;
+          const res = await fetch('/theme/' + mode, { headers: { Accept: 'application/json' }, cache: 'no-store', keepalive: true });
+          if (!res.ok || (await res.json()).theme !== mode) throw Error();
+          saved = mode;
+        }
+      } catch {
+        display(saved);
+        toast('主题未能保存，请稍后重试', 'error');
+      } finally { saving = false; }
+    }
+    link.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      display(root.dataset.theme === 'dark' ? 'light' : 'dark');
+      save();
     });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') drop.classList.add('hidden');
+    link.addEventListener('keydown', e => {
+      if (e.key === ' ') { e.preventDefault(); if (!e.repeat) link.click(); }
     });
   }
 
@@ -1408,7 +1667,7 @@
   function initAvatarUpload() {
     // 设置页的「换头像」按钮
     bindAvatarPicker($('#avatarPick'), $('#avatarFile'));
-    // 顶栏：点击头像或下拉里的「更换头像」，全站任何页面都可直接换
+    // 顶栏头像只负责打开个人菜单，在菜单中明确选择更换。
     bindAvatarPicker($('#userMenuAvatar'), $('#userAvatarFile'));
     const clearBtn = $('#avatarClear');
     if (clearBtn) {
@@ -1423,6 +1682,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
     initSidebar();
     initSwitchers();
     initUserMenu();
@@ -1438,10 +1698,31 @@
     initListActions();
     initTxnDetail();
     initNumberInputs();
+    // 原控件仍负责校验，出错时将焦点交给可见触发器。
+    document.addEventListener('invalid', event => {
+      const el = event.target;
+      if (!el.matches('.hl-date input, .hl-select select')) return;
+      const trigger = $('button', el.parentElement);
+      if (!trigger) return;
+      event.preventDefault();
+      const fold = el.closest('details');
+      if (fold) fold.open = true;
+      if (!trigger.hasAttribute('aria-invalid')) {
+        const warning = document.createElement('span');
+        warning.className = 'field-warning';
+        warning.setAttribute('role', 'alert');
+        warning.textContent = el.closest('.hl-date') ? '请选择日期' : '请完成必填选项';
+        trigger.setAttribute('aria-invalid', 'true');
+        trigger.after(warning);
+        el.addEventListener('change', () => {
+          trigger.removeAttribute('aria-invalid');
+          warning.remove();
+        }, { once: true });
+      }
+      trigger.focus();
+    }, true);
     initDatePickers();
     initCurrencySymbol();
     enhanceSelects();
-    // 记一笔/编辑页本身就是记账界面，AI 悬浮球会遮挡底部按钮，不出现
-    if ($('#txn-form')) { const f = $('#aiFab'); if (f) f.remove(); }
   });
 })();

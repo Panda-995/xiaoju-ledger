@@ -189,7 +189,7 @@ function normalizeRow({ date, direction, amountText, merchant, desc, categoryTex
   const dir = String(direction || '').trim();
   let type = 'expense';
   let neutral = false;
-  // type_key 精确类型优先（家账簿导出的 CSV 回导），收支方向仅作兜底
+  // type_key 精确类型优先（小橘记账导出的 CSV 回导），收支方向仅作兜底
   if (TXN_KEYS.has(typeKey)) {
     type = typeKey;
   } else if (/不计/.test(dir)) {
@@ -278,7 +278,7 @@ function parseBill(buffer) {
       accountText: iAccount >= 0 ? r[iAccount] : '',
       status,
       orderNo: iOrder >= 0 ? r[iOrder] : '',
-      // 家账簿自己导出的 CSV 带 type_key 精确类型列：回导时优先还原（借贷/报销等不会退化为支出）
+      // 小橘记账自己导出的 CSV 带 type_key 精确类型列：回导时优先还原（借贷/报销等不会退化为支出）
       typeKey: iTypeKey >= 0 ? r[iTypeKey] : '',
     });
     if (norm.skip || !norm.amount_cents) { skipped++; continue; }

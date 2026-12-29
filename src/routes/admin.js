@@ -208,6 +208,7 @@ router.post('/settings/password', auth.requireLogin, (req, res) => {
 router.get('/theme/:mode', auth.requireLogin, (req, res) => {
   const mode = req.params.mode === 'dark' ? 'dark' : 'light';
   run('UPDATE users SET theme = ? WHERE id = ?', mode, req.session.userId);
+  if (req.get('accept') === 'application/json') return res.json({ theme: mode });
   res.redirect(req.get('referer') || '/');
 });
 
@@ -711,7 +712,7 @@ router.post('/backup/restore', auth.requireLogin, auth.requireAdmin, (req, res) 
       const hasUsers = checkDb.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table' AND name='users'").get();
       checkDb.close();
       fs.unlinkSync(tmpCheck);
-      if (!hasUsers || !hasUsers.c) return done(false, '文件缺少 users 表，不是家账簿数据库');
+      if (!hasUsers || !hasUsers.c) return done(false, '文件缺少 users 表，不是小橘记账数据库');
     } catch (e) {
       try { fs.unlinkSync(tmpCheck); } catch { /* ignore */ }
       return done(false, '上传的文件无法打开：' + e.message);
